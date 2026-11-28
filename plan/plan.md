@@ -30,12 +30,16 @@ Decisions and scope: see `feature.md` (confirmed 2026-11-28).
       Done: the guide's API key section has "Who created a shared key", the Team UI section the menu placement, the
       component table the parameter, and both places listing the built-in action values say seven. The Blazor README
       has a short section. `user-management.md` lists no action values, so it needed nothing.
-- [~] 4. Version: `MAJOR_MINOR` 4.10 in its own `build:` commit.
-- [ ] 5. Full test suite, push the branch for testing (waits for approval).
+- [x] 4. Version: `MAJOR_MINOR` 4.10 in its own `build:` commit.
+      Done. If #571 merges first with 4.10, this goes to 4.11 when master is brought in.
+- [~] 5. Full test suite, push the branch for testing (waits for approval).
+      17,476 tests on net10.0 and net11.0, 72 more than at step 0: all pass. The same 17 warnings as at step 0.
+      Push waits for approval.
 
 ## Last session
 
-2026-11-28: plan confirmed, branch created from `master`, steps 0-3 done. Next: step 4, version.
+2026-11-28: plan confirmed, branch created from `master`, steps 0-4 done, full suite green. Next: push for testing on approval,
+then the close-out commit and the PR.
 
 ## README changes needed at completion
 
