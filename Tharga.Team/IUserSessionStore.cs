@@ -37,10 +37,14 @@ public interface IUserSessionStore
     Task<int> EndOthersAsync(string userKey, string exceptSessionId, DateTime at, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Makes the session the only one of its user in the team, newest sign-in winning: the user's older un-ended sessions in the team are ended as
+    /// Makes the session the only one of its user in the team, the one started last winning: the user's older un-ended sessions in the team are ended as
     /// <see cref="SessionEndReason.NewerSignIn"/>, or, when a newer one is already there, the caller's own session is ended instead.
     /// </summary>
-    /// <remarks>Each end is conditional on the session not being ended, so two instances entering at once converge on the newest sign-in.</remarks>
+    /// <remarks>
+    /// Newer is by <see cref="UserSession.StartedAt"/>, not <see cref="UserSession.SignedInAt"/>: a sign-in the identity provider answers from its own single
+    /// sign-on carries an earlier <c>auth_time</c> into a session that has just begun (Tharga/Team#571). A session with no start time counts from its sign-in.
+    /// On a tie the session entering wins. Each end is conditional on the session not being ended, so two instances entering at once converge on the newest.
+    /// </remarks>
     Task<SessionTeamEntry> EnterTeamExclusiveAsync(string sessionId, string teamKey, DateTime at, CancellationToken cancellationToken = default);
 }
 

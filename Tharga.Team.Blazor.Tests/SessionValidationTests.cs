@@ -401,6 +401,35 @@ public class SessionValidationTests
         Assert.Equal(Strict, _store.Get("newer").ActiveTeamKey);
     }
 
+    /// <summary>
+    /// The issue's case through the per-request check: the laptop signs in and works in the team; an hour later the phone signs in again through the
+    /// provider's single sign-on, whose <c>auth_time</c> is older than the laptop's. The phone's session is the newest: it keeps the team and the laptop's
+    /// is ended (Tharga/Team#571).
+    /// </summary>
+    [Fact]
+    public async Task ASignInAnsweredFromAnOlderSingleSignOn_IsTheNewestSession_AndKeepsTheTeam()
+    {
+        _policy.For(Strict, Limits(single: true));
+        var sessions = Sessions(_store, _time, _audit);
+        var ssoAuthTime = _time.Now.AddHours(-1);
+
+        var laptop = await sessions.StartAsync(WithoutSession(extra: AuthTime(_time.Now)), SessionOrigin.SignIn);
+        Assert.Equal(SessionCheckOutcome.Valid, (await Evaluator().EvaluateAsync(laptop, null, Strict)).Outcome);
+        _time.Advance(TimeSpan.FromHours(1));
+        var phone = await sessions.StartAsync(WithoutSession(extra: AuthTime(ssoAuthTime)), SessionOrigin.SignIn);
+
+        var check = await Evaluator().EvaluateAsync(phone, null, Strict);
+
+        Assert.Equal(SessionCheckOutcome.Valid, check.Outcome);
+        Assert.Null(_store.Get(IdOf(phone)).EndedAt);
+        Assert.Equal(Strict, _store.Get(IdOf(phone)).ActiveTeamKey);
+        Assert.Equal(SessionEndReason.NewerSignIn, _store.Get(IdOf(laptop)).EndReason);
+    }
+
+    private static Claim AuthTime(DateTime at) => new("auth_time", new DateTimeOffset(at, TimeSpan.Zero).ToUnixTimeSeconds().ToString());
+
+    private static string IdOf(ClaimsPrincipal principal) => principal.FindFirst(TeamClaimTypes.SessionId)?.Value;
+
     [Fact]
     public async Task TheOlderSession_FindsItselfEnded_OnItsNextRequest_WithTheReason()
     {

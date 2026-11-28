@@ -35,9 +35,11 @@
       Tests: newest by start against older `auth_time`, a stored document with no `StartedAt`, tie, round trip.
       Done. A session handed over with no start time is stored with none, so it too reads as its sign-in. The
       exclusive-entry tests now set start times; 7 new tests, including the issue's laptop/phone case.
-- [~] 3. Contract and doubles: `IUserSessionStore` docs, the in-memory store. The issue's phone/laptop case
+- [x] 3. Contract and doubles: `IUserSessionStore` docs, the in-memory store. The issue's phone/laptop case
       through the session evaluator.
-- [ ] 4. Docs: implementation guide session limits, README, `MAJOR_MINOR` 4.10.
+      Done. The contract says newer is by `StartedAt`, a session with none counts from its sign-in, a tie goes to
+      the session entering. End-to-end test starts both sessions through the service with real `auth_time` claims.
+- [~] 4. Docs: implementation guide session limits, README, `MAJOR_MINOR` 4.10.
 - [ ] 5. Full test suite, push the branch for testing.
 
 ## Last session
