@@ -1,0 +1,30 @@
+# Plan: a shared API key names its creator (#578), and member roles and scopes from the row's menu (#577)
+
+Decisions and scope: see `feature.md` (confirmed 2026-11-28).
+
+## Steps
+
+- [~] 0. NuGet update, build and full test suite, own `chore(deps): nuget update` commit. The same two updates
+      as on the #571 branch: HtmlSanitizer 11.0.26 → 11.0.74, `MsExtensionsAiVersion` 10.11.0 → 10.11.1 on
+      net10.0. Everything else `dotnet outdated` lists stays under a recorded hold: 11.x Microsoft/System packages
+      on net10.0 (per-framework rule), Swashbuckle on net10.0 (props note), MailKit 5 (#469), Serilog.AspNetCore 11
+      in the sample (samples stay on .NET 10), Microsoft.CodeAnalysis.CSharp 4.8 in the analyzers (csproj note).
+- [ ] 1. #578: `IApiKey.CreatedByMemberKey`, the entity field, the `CreateKeyAsync` overload through the store
+      and both decorators, the management service records the caller's member key, kept on refresh, the
+      `ApiKeyCreator` claim. Tests: recorded, absent without a member, kept on refresh, claim on shared and
+      personal keys, none without a creator, a store without the overload still works.
+- [ ] 2. #577: the placement enum and parameter on both components, the menu entry and its value, the dialog,
+      texts. Tests: default unchanged, menu placement hides the columns, the entry's gates, the dialog saves and
+      cancels, the parameter reaches the view from `TeamComponent`, text coverage, button order.
+- [ ] 3. Docs: README(s), implementation guide (API keys, team component), the member action values in
+      `user-management.md`.
+- [ ] 4. Version: `MAJOR_MINOR` 4.10 in its own `build:` commit.
+- [ ] 5. Full test suite, push the branch for testing (waits for approval).
+
+## Last session
+
+2026-11-28: plan confirmed, branch created from `master`. Next: step 0.
+
+## README changes needed at completion
+
+To be decided in step 3.
