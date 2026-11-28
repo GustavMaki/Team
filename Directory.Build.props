@@ -8,7 +8,7 @@
     <!-- Microsoft.AspNetCore.*, Microsoft.Extensions.* and System.* packages that ship with the runtime. -->
     <MsRuntimeVersion>10.0.15</MsRuntimeVersion>
     <!-- Microsoft.Extensions.AI and Microsoft.Extensions.AI.OpenAI are versioned on their own line. -->
-    <MsExtensionsAiVersion>10.11.0</MsExtensionsAiVersion>
+    <MsExtensionsAiVersion>10.11.1</MsExtensionsAiVersion>
     <!-- Swashbuckle 11 requires Microsoft.OpenApi 3.x, which Microsoft.AspNetCore.OpenApi 10.x does not. -->
     <SwashbuckleVersion>10.3.1</SwashbuckleVersion>
   </PropertyGroup>
