@@ -23,9 +23,12 @@ Branch: `feature/create-team-in-selector-dropdown` (from master `b2edd9c1`, afte
       callback, path, `/team`, and a text provider override. Done: `TeamSelectorCreateTeamEntryGateTests` and
       `TeamSelectorCreateTeamEntryTests` (bUnit); all 92 selector tests green on net10.0.
 - [x] 6. Sample: the top bar's `TeamSelector` uses `Always`.
-- [~] 7. Docs (`docs:` commit): implementation guide component table and create-team section; Blazor README.
-- [ ] 8. Version 4.11 (`build:` commit).
-- [ ] 9. Full suite on net10.0 and net11.0.
+- [x] 7. Docs (`docs:` commit): implementation guide component table and create-team section; Blazor README.
+      Done: a "Create team in the selector's list" section in both, with the override sections and parameter table updated.
+- [x] 8. Version 4.11 (`build:` commit).
+- [x] 9. Full suite on net10.0 and net11.0. 17,574 tests. `TextCoverageTests` caught quoted text in a CSS comment in
+      `TeamSelector.razor` (the scanner skips // comments, not /* */); reworded. One Anthropic model-list test timed
+      out on net11.0 under load and passes on its own; unrelated to this change.
 
 ## Decisions
 
@@ -38,4 +41,4 @@ Branch: `feature/create-team-in-selector-dropdown` (from master `b2edd9c1`, afte
 
 ## Last session
 
-Plan written; waiting for confirmation before any code.
+All steps done; closing out: NuGet re-check, archive, remove plan/, push, PR.
