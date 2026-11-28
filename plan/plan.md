@@ -1,6 +1,6 @@
 # Plan: single-session mode decides "newest" by when the session started (#571)
 
-## Decisions (to confirm)
+## Decisions (confirmed 2026-11-28)
 
 - **A new `UserSession.StartedAt`, not a new meaning for `SignedInAt`.** The issue asks for both questions to
   be answered: "which session is newest" by when it started, "how long since the person proved who they are"
@@ -25,10 +25,13 @@
 
 ## Steps
 
-- [ ] 0. NuGet update as above, build and full test suite, own `chore(deps): nuget update` commit.
-- [ ] 1. Domain and service: `UserSession.StartedAt`; `StartSessionAsync` sets it to now. Tests: set for each
+- [x] 0. NuGet update as above, build and full test suite, own `chore(deps): nuget update` commit.
+      17,404 tests: 17,403 passed; `AnAddressThatCannotBeReached_IsSaidSo` (Anthropic, known to fail under parallel
+      load) failed once and passed on rerun.
+- [x] 1. Domain and service: `UserSession.StartedAt`; `StartSessionAsync` sets it to now. Tests: set for each
       origin, `SignedInAt` still `auth_time`, max age still counts from `SignedInAt`.
-- [ ] 2. MongoDB: entity field (nullable), mapping with the fallback, `EnterTeamExclusiveAsync` compares it.
+      Done; `SignedInAt` remarks say it is not when the session began. 4 new service tests, JSON round trip extended.
+- [~] 2. MongoDB: entity field (nullable), mapping with the fallback, `EnterTeamExclusiveAsync` compares it.
       Tests: newest by start against older `auth_time`, a stored document with no `StartedAt`, tie, round trip.
 - [ ] 3. Contract and doubles: `IUserSessionStore` docs, the in-memory store. The issue's phone/laptop case
       through the session evaluator.

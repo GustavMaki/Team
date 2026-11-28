@@ -21,6 +21,7 @@ public class UserSessionContractTests
             UserKey = "user-1",
             Subject = "subject-1",
             SignedInAt = T0,
+            StartedAt = T0.AddMinutes(2),
             IdentityProvider = "entra",
             AuthenticationMethods = ["pwd", "mfa"],
             Origin = SessionOrigin.Adopted,
@@ -33,7 +34,7 @@ public class UserSessionContractTests
         var read = JsonSerializer.Deserialize<UserSession>(JsonSerializer.Serialize(session));
 
         Assert.NotNull(read);
-        Assert.Equal((session.SessionId, session.UserKey, session.Subject, session.SignedInAt, session.IdentityProvider), (read.SessionId, read.UserKey, read.Subject, read.SignedInAt, read.IdentityProvider));
+        Assert.Equal((session.SessionId, session.UserKey, session.Subject, session.SignedInAt, session.StartedAt, session.IdentityProvider), (read.SessionId, read.UserKey, read.Subject, read.SignedInAt, read.StartedAt, read.IdentityProvider));
         Assert.Equal(session.AuthenticationMethods, read.AuthenticationMethods);
         Assert.Equal((session.Origin, session.LastActivityAt, session.ActiveTeamKey, session.EndedAt, session.EndReason), (read.Origin, read.LastActivityAt, read.ActiveTeamKey, read.EndedAt, read.EndReason));
     }
