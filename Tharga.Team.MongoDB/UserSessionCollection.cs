@@ -23,6 +23,9 @@ public record UserSessionEntity : EntityBase
     /// <summary>When the person signed in, in UTC.</summary>
     public required DateTime SignedInAt { get; init; }
 
+    /// <summary>When the library started the session, in UTC; absent on a session stored before 4.10, which then counts as started at <see cref="SignedInAt"/>.</summary>
+    public DateTime? StartedAt { get; init; }
+
     /// <summary>The identity provider the sign-in went through, when it said.</summary>
     public string IdentityProvider { get; init; }
 

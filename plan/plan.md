@@ -31,9 +31,11 @@
 - [x] 1. Domain and service: `UserSession.StartedAt`; `StartSessionAsync` sets it to now. Tests: set for each
       origin, `SignedInAt` still `auth_time`, max age still counts from `SignedInAt`.
       Done; `SignedInAt` remarks say it is not when the session began. 4 new service tests, JSON round trip extended.
-- [~] 2. MongoDB: entity field (nullable), mapping with the fallback, `EnterTeamExclusiveAsync` compares it.
+- [x] 2. MongoDB: entity field (nullable), mapping with the fallback, `EnterTeamExclusiveAsync` compares it.
       Tests: newest by start against older `auth_time`, a stored document with no `StartedAt`, tie, round trip.
-- [ ] 3. Contract and doubles: `IUserSessionStore` docs, the in-memory store. The issue's phone/laptop case
+      Done. A session handed over with no start time is stored with none, so it too reads as its sign-in. The
+      exclusive-entry tests now set start times; 7 new tests, including the issue's laptop/phone case.
+- [~] 3. Contract and doubles: `IUserSessionStore` docs, the in-memory store. The issue's phone/laptop case
       through the session evaluator.
 - [ ] 4. Docs: implementation guide session limits, README, `MAJOR_MINOR` 4.10.
 - [ ] 5. Full test suite, push the branch for testing.
