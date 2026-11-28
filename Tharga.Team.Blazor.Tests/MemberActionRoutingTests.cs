@@ -20,6 +20,7 @@ public class MemberActionRoutingTests
     [InlineData(MemberActionValues.MemberAuditSubject)]
     [InlineData(MemberActionValues.SuspendMember)]
     [InlineData(MemberActionValues.RestoreMember)]
+    [InlineData(MemberActionValues.EditRolesAndScopes)]
     public void EveryBuiltInValue_IsRecognisedAsTheComponentsOwn(string value)
         => Assert.True(MemberActionValues.IsBuiltIn(value));
 
@@ -50,9 +51,9 @@ public class MemberActionRoutingTests
     /// that used to work, and the host would see their action stop firing with nothing logged.
     /// </remarks>
     [Fact]
-    public void TheBuiltInSet_IsTheSixDocumentedValues()
+    public void TheBuiltInSet_IsTheDocumentedValues()
         => Assert.Equal(
-            ["copy-invite", "remove-member", "member-audit", "member-audit-subject", "suspend-member", "restore-member"],
+            ["copy-invite", "remove-member", "member-audit", "member-audit-subject", "suspend-member", "restore-member", "edit-roles-scopes"],
             MemberActionValues.All);
 
     /// <summary>A row action carries the host's own member type, not the interface.</summary>

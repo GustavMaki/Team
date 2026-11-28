@@ -148,7 +148,7 @@ else
                             }
                         </Template>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn Title="@_ctx.Text[TeamComponentText.ColumnRoles]" Width="200px" Visible="@RolePickerGate.ShowRoles(ShowRoles, _ctx.GetVisibleRoles(_team.Key))">
+                    <RadzenDataGridColumn Title="@_ctx.Text[TeamComponentText.ColumnRoles]" Width="200px" Visible="@(InColumns && OffersRoles)">
                         <Template>
                             @if (_ctx.CanManageMembersOn(_team) && _ctx.User.Key != context.Key && context.AccessLevel != AccessLevel.Owner)
                             {
@@ -162,7 +162,7 @@ else
                             }
                         </Template>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn Title="@_ctx.Text[TeamComponentText.ColumnScopeOverrides]" Width="200px" Visible="@(ShowScopeOverrides && _ctx.ScopeRegistry != null)">
+                    <RadzenDataGridColumn Title="@_ctx.Text[TeamComponentText.ColumnScopeOverrides]" Width="200px" Visible="@(InColumns && OffersScopeOverrides)">
                         <Template>
                             @if (_ctx.CanManageMembersOn(_team) && _ctx.User.Key != context.Key && context.AccessLevel != AccessLevel.Owner)
                             {
@@ -299,6 +299,14 @@ else
     [Parameter] public bool ShowRoles { get; set; }
 
     /// <summary>
+    /// Where a member's roles and scope overrides are edited: in columns of their own (the default), or from an <b>Edit roles &amp; scopes</b> entry in
+    /// each member row's menu that opens the same editors in a dialog. <see cref="ShowRoles"/> and <see cref="ShowScopeOverrides"/> still decide which of
+    /// the two are offered at all (Tharga/Team#577).
+    /// </summary>
+    /// <remarks>With <see cref="RolesAndScopesPlacement.Menu"/> a caller who cannot edit sees no roles in the grid; the (i) tooltip still names each scope's origin.</remarks>
+    [Parameter] public RolesAndScopesPlacement RolesAndScopesPlacement { get; set; }
+
+    /// <summary>
     /// Show a per-member action opening the audit log for that member, scoped to this team. Off by default: the log is only
     /// queryable when audit storage is configured, and the action is hidden regardless for callers without <c>audit:read</c>.
     /// </summary>
@@ -376,6 +384,14 @@ else
     }
 
     private Task NotifyChangedAsync() => Changed.HasDelegate ? Changed.InvokeAsync() : ReloadAsync();
+
+    private bool InColumns => RolesAndScopesPlacement == RolesAndScopesPlacement.Columns;
+
+    /// <summary>Whether the tenant-role editor is offered: the host asked for it and the team has roles to choose from.</summary>
+    private bool OffersRoles => RolePickerGate.ShowRoles(ShowRoles, _ctx.GetVisibleRoles(_team.Key));
+
+    /// <summary>Whether the scope-override editor is offered: the host asked for it and scopes are registered.</summary>
+    private bool OffersScopeOverrides => ShowScopeOverrides && _ctx.ScopeRegistry != null;
 
     private string GetEffectiveScopesWithOriginText(TMember member)
     {
@@ -560,6 +576,10 @@ else
         if (ShowAuditLogButton && _ctx.CanReadMemberAudit(_team)) actions.Add((MemberActionValues.MemberAuditSubject, text[TeamComponentText.ActionAuditSubject], "manage_search"));
         if (_ctx.CanManageMembersOn(_team) && _ctx.User.Key != member.Key && member.AccessLevel != AccessLevel.Owner)
         {
+            // The rows the column editors are editable on, when the grid has no columns for them (Tharga/Team#577).
+            if (!InColumns && (OffersRoles || OffersScopeOverrides))
+                actions.Add((MemberActionValues.EditRolesAndScopes, text[TeamComponentText.ActionEditRolesAndScopes], "tune"));
+
             // Suspension needs access to take away, and an invitation that has not been accepted grants none -- the right
             // action there is to withdraw the invitation, which Remove already does. Offering it anyway is how this shipped
             // first, and the service could only report the person as not being in the team at all.
@@ -601,7 +621,50 @@ else
             case MemberActionValues.RemoveMember: await RemoveUserFromTeam(memberKey); break;
             case MemberActionValues.SuspendMember: await SetMemberSuspendedAsync(memberKey, true); break;
             case MemberActionValues.RestoreMember: await SetMemberSuspendedAsync(memberKey, false); break;
+            case MemberActionValues.EditRolesAndScopes: await EditRolesAndScopesAsync(memberKey); break;
         }
+    }
+
+    /// <summary>
+    /// The member's roles and scope overrides in a dialog, saved through the same calls as the column editors, and only what changed (Tharga/Team#577).
+    /// </summary>
+    private async Task EditRolesAndScopesAsync(string memberKey)
+    {
+        var (user, member) = FindMember(memberKey);
+        if (member == null) return;
+
+        var name = !string.IsNullOrEmpty(member.Name) ? member.Name : user?.Name ?? member.Invitation?.EMail ?? user?.EMail ?? TeamServiceBase.ResolveDisplayName(user);
+        var level = member.AccessLevel;
+        var registry = _ctx.ScopeRegistry;
+
+        var result = await DialogService.OpenAsync<MemberRolesAndScopesDialog>(_ctx.Text.Format(TeamComponentText.EditRolesAndScopesTitle, name),
+            new Dictionary<string, object>
+            {
+                [nameof(MemberRolesAndScopesDialog.ShowRoles)] = OffersRoles,
+                [nameof(MemberRolesAndScopesDialog.Roles)] = _ctx.GetVisibleRoles(_team.Key),
+                [nameof(MemberRolesAndScopesDialog.SelectedRoles)] = member.TenantRoles ?? Array.Empty<string>(),
+                [nameof(MemberRolesAndScopesDialog.ShowScopeOverrides)] = OffersScopeOverrides,
+                [nameof(MemberRolesAndScopesDialog.AllScopes)] = _ctx.AllScopeNames,
+                [nameof(MemberRolesAndScopesDialog.Descriptions)] = _ctx.ScopeDescriptions,
+                [nameof(MemberRolesAndScopesDialog.HiddenScopes)] = _ctx.GetHiddenScopes(_team.Key),
+                [nameof(MemberRolesAndScopesDialog.Overrides)] = member.ScopeOverrides ?? Array.Empty<string>(),
+                [nameof(MemberRolesAndScopesDialog.InheritedScopesFor)] = (Func<IReadOnlyCollection<string>, IReadOnlyCollection<string>>)(roles => registry?.GetEffectiveScopes(level, roles, null) ?? [])
+            },
+            new DialogOptions { Width = "520px" });
+
+        if (result is not MemberRolesAndScopesChange { IsEmpty: false } change) return;
+
+        try
+        {
+            if (change.Roles != null) await TeamManagementService.SetMemberTenantRolesAsync(_team.Key, member.Key, change.Roles);
+            if (change.ScopeOverrides != null) await TeamManagementService.SetMemberScopeOverridesAsync(_team.Key, member.Key, change.ScopeOverrides);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, _ctx.Text[TeamComponentText.CouldNotChangeRolesAndScopes], ex.Message);
+        }
+
+        await NotifyChangedAsync();
     }
 
     private async Task SetMemberSuspendedAsync(string memberKey, bool suspended)

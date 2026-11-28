@@ -18,17 +18,21 @@ Decisions and scope: see `feature.md` (confirmed 2026-11-28).
       before and the existing decorator tests stand. Management-service tests that checked what reached the store now
       check the new overload (an unchanged check of the old one would pass vacuously). 15 new tests in
       `ApiKeyCreatorTests`, including a host's own key type and store written before the creator existed.
-- [~] 2. #577: the placement enum and parameter on both components, the menu entry and its value, the dialog,
+- [x] 2. #577: the placement enum and parameter on both components, the menu entry and its value, the dialog,
       texts. Tests: default unchanged, menu placement hides the columns, the entry's gates, the dialog saves and
       cancels, the parameter reaches the view from `TeamComponent`, text coverage, button order.
-- [ ] 3. Docs: README(s), implementation guide (API keys, team component), the member action values in
+      Done: `RolesAndScopesPlacement` (Columns, Menu), `MemberRolesAndScopesDialog`, value `edit-roles-scopes`, four texts.
+      The dialog closes with only what changed, so an untouched editor saves and audits nothing; a failed save is
+      notified, not thrown. The entry is the first management action, so it is the primary half on a member's row.
+      16 new tests in `MemberRolesAndScopesTests`; the routing set, text coverage and button order pick up the rest.
+- [~] 3. Docs: README(s), implementation guide (API keys, team component), the member action values in
       `user-management.md`.
 - [ ] 4. Version: `MAJOR_MINOR` 4.10 in its own `build:` commit.
 - [ ] 5. Full test suite, push the branch for testing (waits for approval).
 
 ## Last session
 
-2026-11-28: plan confirmed, branch created from `master`, steps 0 and 1 done. Next: step 2, #577.
+2026-11-28: plan confirmed, branch created from `master`, steps 0-2 done. Next: step 3, docs.
 
 ## README changes needed at completion
 
