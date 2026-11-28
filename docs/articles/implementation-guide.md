@@ -1145,7 +1145,7 @@ public class MyTeamService : TeamServiceRepositoryBase<TeamEntity, TeamMember>
 
 | Component | Description |
 |-----------|-------------|
-| `<TeamSelector />` | Dropdown to switch between teams. Shows the team's name instead when there is exactly one and it is selected, and the picker with a *Select a team* placeholder whenever teams are visible but none is chosen. `ShowCreateTeamLink="false"` hides the teamless "Create team" link (presentation only — `AllowTeamCreation` is what governs creation). Gains a **search box** once there are `FilterThreshold` teams (default 8) — below that a short list is read faster than it is typed into. `AllowFiltering` forces it either way |
+| `<TeamSelector />` | Dropdown to switch between teams. Shows the team's name instead when there is exactly one and it is selected, and the picker with a *Select a team* placeholder whenever teams are visible but none is chosen. `ShowCreateTeamLink="false"` hides the teamless "Create team" link (presentation only — `AllowTeamCreation` is what governs creation). `CreateTeamLink="CreateTeamLinkMode.Always"` keeps **Create team** at the end of the list for callers who already have teams, and shows a caller with one team the list instead of its name; `Never` hides it everywhere (default `WhenNoTeams`, see [Create team in the selector's list](#create-team-in-the-selectors-list)). Gains a **search box** once there are `FilterThreshold` teams (default 8) — below that a short list is read faster than it is typed into. `AllowFiltering` forces it either way |
 | `<TeamComponent />` | Full team management (create, rename, delete, members). **Cards while the list is short, a sortable/filterable/paged grid once it is not** — the same threshold the selector uses. See [Finding a team](#finding-a-team-when-there-are-many-of-them) |
 | `<TeamInviteView />` | Pending invitation view. **Works standalone on its own route** — see [Where invitations are redeemed](#where-invitations-are-redeemed) |
 | `<UsersView />` | Admin user list: last seen, directory verification, user deletion, and a directory-only tab when a directory service is registered. Highlights your own row, shows record keys with copy, and cross-links users to teams. Its **Teams** tab shows owner, last used, invited-count split and an empty-team badge, and offers deleting any team to a holder of the `teams:delete` system scope, which no consent option grants. Opt-in `ShowAuditLogButton` adds a per-row audit log. Viewing and acting require the `users:manage` system scope — enforced in the service layer (see [User management & directory](user-management.md)) |
@@ -3301,12 +3301,28 @@ string.
 Team enumeration is deliberately **not audited** — it is a read with no side effect. Mutations performed
 inside a team are audited as usual.
 
+### Create team in the selector's list
+
+`TeamSelector` offers **Create team** to a caller who belongs to no team. To keep it there once they have teams, set `CreateTeamLink`:
+
+```razor
+<TeamSelector CreateTeamLink="CreateTeamLinkMode.Always" />
+```
+
+| `CreateTeamLink` | Caller with no team | Caller with teams |
+|---|---|---|
+| `WhenNoTeams` (default) | the link | nothing |
+| `Always` | the link | an entry at the end of the list, below the teams |
+| `Never` | nothing | nothing |
+
+With `Always`, a caller with one team gets the list instead of the team's name, so the entry has somewhere to be. It suits a host whose team page shows one team (`TeamMembersView`, or `TeamComponent` with `ShowSelectedTeamOnly`), which leaves no natural place for **Create new Team**. The entry leads where the link does, through the overrides below. Like the link it is presentation only: nothing is offered while `AllowTeamCreation` is false, and `ShowCreateTeamLink="false"` still turns both off.
+
 ### Overriding the "Create team" action
 
-By default the teamless **Create team** link (`TeamSelector`) navigates to `/team` and the **Create new Team** button (`TeamComponent`) calls `CreateTeamAsync()` directly. **Both entry points respect `AllowTeamCreation`** — setting it to `false` hides the link *and* the button, and blocks the programmatic create API at the service layer. (The `TeamSelector` link previously ignored the option and was offered even when creation was disabled, so following it reached an operation the service then refused.) To route team creation through your own onboarding flow instead of disabling it, use one of two override points, evaluated **callback → path → built-in**:
+By default the **Create team** link and list entry (`TeamSelector`) navigate to `/team` and the **Create new Team** button (`TeamComponent`) calls `CreateTeamAsync()` directly. **Every entry point respects `AllowTeamCreation`**: setting it to `false` hides the link, the entry *and* the button, and blocks the programmatic create API at the service layer. (The `TeamSelector` link previously ignored the option and was offered even when creation was disabled, so following it reached an operation the service then refused.) To route team creation through your own onboarding flow instead of disabling it, use one of two override points, evaluated **callback → path → built-in**:
 
 ```csharp
-// 1. Global, declarative — both entry points navigate to your page (which runs the wizard + CreateTeamAsync):
+// 1. Global, declarative — every entry point navigates to your page (which runs the wizard + CreateTeamAsync):
 o.CreateTeamPath = "/get-started";
 ```
 
@@ -3343,7 +3359,7 @@ the built-ins. This is only about the two the toolkit renders.
 
 | Component | Parameters |
 |-----------|-----------|
-| `<TeamSelector>` | `CreateTeamRequested` (intercept the teamless "Create team" link) |
+| `<TeamSelector>` | `CreateTeamRequested` (intercept the "Create team" link and list entry), `CreateTeamLink` (`WhenNoTeams` / `Always` / `Never`) |
 | `<UserProfileView>` | `ShowAccessCard` (default true — renders `<AccessSimulationCard />` between the profile details and Claims) |
 | `<AccessSimulationBar>` | `Text` (overrides the resolved `team.simulation.bar.viewAs`, "View as…"), `ShowEntryPoint` (true), `ShowBanner` (true — **off means the profile card is the only way out**) |
 | `<AccessSimulationIndicator>` | none — renders only while a run-as simulation is active |
