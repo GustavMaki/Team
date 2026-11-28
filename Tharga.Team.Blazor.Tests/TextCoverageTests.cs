@@ -80,6 +80,7 @@ public class TextCoverageTests
 
         // Written against the catalogue from the start rather than migrated into it, which is the point of
         // recording them here: a component that never had literal strings must not acquire its first one.
+        "Features/Team/MemberRolesAndScopesDialog.razor",
         "Features/Support/SupportCasesView.razor",
         "Features/Support/SupportQueueView.razor",
         "Features/Support/SupportCaseFilter.razor",

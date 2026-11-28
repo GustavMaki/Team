@@ -187,6 +187,12 @@ else
     /// <summary>When true (and an <see cref="ITenantRoleRegistry"/> is registered), shows the per-member tenant-role editor column. Default false.</summary>
     [Parameter] public bool ShowRoles { get; set; }
 
+    /// <summary>
+    /// Where a member's roles and scope overrides are edited: in columns of their own (the default), or from an <b>Edit roles &amp; scopes</b> entry in
+    /// each member row's menu that opens the same editors in a dialog. See <see cref="TeamMembersView{TMember}.RolesAndScopesPlacement"/> (Tharga/Team#577).
+    /// </summary>
+    [Parameter] public RolesAndScopesPlacement RolesAndScopesPlacement { get; set; }
+
     // --- The teams grid. Deliberately prefixed "Team", because every other parameter on this component
     // --- configures the *members* grid inside a row, and a bare "AllowSorting" would be ambiguous.
 
@@ -367,6 +373,7 @@ else
     @<TeamMembersView TMember="TMember" Team="@team" ViewContext="@_ctx" ShowHeader="false" Changed="@ReloadTeams"
                       EnableMemberNameEdit="@EnableMemberNameEdit" OnMemberNameChanged="@OnMemberNameChanged"
                       ShowScopeTooltip="@ShowScopeTooltip" ShowScopeOverrides="@ShowScopeOverrides" ShowRoles="@ShowRoles"
+                      RolesAndScopesPlacement="@RolesAndScopesPlacement"
                       ShowAuditLogButton="@ShowAuditLogButton"
                       MemberActionsTemplate="@MemberActionsTemplate" MemberActionItems="@MemberActionItems"
                       MemberActionInvoked="@MemberActionInvoked" MemberColumns="@MemberColumns" />;

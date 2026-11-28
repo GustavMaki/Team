@@ -162,7 +162,7 @@ public class ApiKeyManagementOwnerScopeTests
 
         await sut.CreateKeyAsync(Team, "My Key", AccessLevel.User, ownerScoped: true);
 
-        await inner.Received(1).CreateKeyAsync(Team, "My Key", AccessLevel.User, null, null, null, null, Arg.Any<string>(), "m1");
+        await inner.Received(1).CreateKeyAsync(Team, "My Key", AccessLevel.User, null, null, null, null, Arg.Any<string>(), "m1", "m1");
     }
 
     [Fact]

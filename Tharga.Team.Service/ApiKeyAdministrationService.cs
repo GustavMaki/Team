@@ -180,7 +180,11 @@ public class ApiKeyAdministrationService : IApiKeyAdministrationService
     }
 
     /// <inheritdoc />
-    public async Task<IApiKey> CreateKeyAsync(string teamKey, string name, AccessLevel accessLevel, string[] roles = null, string[] scopeOverrides = null, DateTime? expiryDate = null, IReadOnlyList<Tag> tags = null, string createdBy = null, string ownerMemberKey = null)
+    public Task<IApiKey> CreateKeyAsync(string teamKey, string name, AccessLevel accessLevel, string[] roles = null, string[] scopeOverrides = null, DateTime? expiryDate = null, IReadOnlyList<Tag> tags = null, string createdBy = null, string ownerMemberKey = null)
+        => CreateKeyAsync(teamKey, name, accessLevel, roles, scopeOverrides, expiryDate, tags, createdBy, ownerMemberKey, createdByMemberKey: null);
+
+    /// <inheritdoc />
+    public async Task<IApiKey> CreateKeyAsync(string teamKey, string name, AccessLevel accessLevel, string[] roles, string[] scopeOverrides, DateTime? expiryDate, IReadOnlyList<Tag> tags, string createdBy, string ownerMemberKey, string createdByMemberKey)
     {
         expiryDate ??= GetDefaultExpiryDate();
 
@@ -191,7 +195,7 @@ public class ApiKeyAdministrationService : IApiKeyAdministrationService
                 throw new InvalidOperationException($"Expiry date cannot exceed {_options.MaxExpiryDays} days from now.");
         }
 
-        var entity = BuildKey(teamKey, name, tags, accessLevel, roles, scopeOverrides, expiryDate, createdBy, ownerMemberKey);
+        var entity = BuildKey(teamKey, name, tags, accessLevel, roles, scopeOverrides, expiryDate, createdBy, ownerMemberKey, createdByMemberKey: createdByMemberKey);
         var created = await _repository.AddAsync(entity);
 
         if (_options.AutoLockKeys)
@@ -205,7 +209,7 @@ public class ApiKeyAdministrationService : IApiKeyAdministrationService
     {
         var item = await _repository.GetAsync(key);
         VerifyTeamOwnership(item, teamKey);
-        var refreshed = BuildKey(teamKey, item.Name, item.Tags, item.AccessLevel ?? AccessLevel.Administrator, item.Roles, item.ScopeOverrides, item.ExpiryDate, item.CreatedBy, item.OwnerMemberKey, item.DisabledAt, item.DisabledBy);
+        var refreshed = BuildKey(teamKey, item.Name, item.Tags, item.AccessLevel ?? AccessLevel.Administrator, item.Roles, item.ScopeOverrides, item.ExpiryDate, item.CreatedBy, item.OwnerMemberKey, item.DisabledAt, item.DisabledBy, item.CreatedByMemberKey);
         await _repository.UpdateAsync(key, refreshed);
 
         if (_options.AutoLockKeys)
@@ -383,7 +387,8 @@ public class ApiKeyAdministrationService : IApiKeyAdministrationService
     // decision to trust the key again, so a disabled key stays disabled until someone explicitly enables
     // it. Dropping them here is how the remedy for a compromise would silently undo the containment —
     // and this builder rebuilds from a fixed field list, so any state not named is lost without a word.
-    private ApiKeyEntity BuildKey(string teamKey, string name, IReadOnlyList<Tag> tags, AccessLevel accessLevel, string[] roles, string[] scopeOverrides, DateTime? expiryDate, string createdBy, string ownerMemberKey = null, DateTime? disabledAt = null, string disabledBy = null)
+    // The creator is carried forward too: a refresh mints a new secret, it does not make whoever refreshed the key its creator.
+    private ApiKeyEntity BuildKey(string teamKey, string name, IReadOnlyList<Tag> tags, AccessLevel accessLevel, string[] roles, string[] scopeOverrides, DateTime? expiryDate, string createdBy, string ownerMemberKey = null, DateTime? disabledAt = null, string disabledBy = null, string createdByMemberKey = null)
     {
         var apiKey = _apiKeyService.BuildApiKey(teamKey, GenerateSecret);
         var encryptedApiKey = _apiKeyService.Encrypt(apiKey);
@@ -403,6 +408,7 @@ public class ApiKeyAdministrationService : IApiKeyAdministrationService
             ExpiryDate = expiryDate,
             CreatedAt = DateTime.UtcNow,
             CreatedBy = createdBy,
+            CreatedByMemberKey = createdByMemberKey,
             OwnerMemberKey = ownerMemberKey,
             DisabledAt = disabledAt,
             DisabledBy = disabledBy,

@@ -94,6 +94,10 @@ builder.Services.AddThargaTeamBlazor(o =>
 - `<LoginDisplay />` — profile menu with Gravatar when authenticated, login button when not. It renders `<SessionWatch />`, which does nothing until a session policy is registered.
 - `<UserProfileView />` — displays the user's profile info and authentication claims.
 
+### Roles and scope overrides from the row's menu
+
+`TeamComponent` and `TeamMembersView` edit a member's roles (`ShowRoles`) and scope overrides (`ShowScopeOverrides`) in two grid columns. Set `RolesAndScopesPlacement="RolesAndScopesPlacement.Menu"` to drop the columns and edit both from an **Edit roles & scopes** entry in each member row's menu, which opens them in a dialog. The entry is on the rows the columns would be editable on; the default, `Columns`, is unchanged.
+
 ### Per-team role visibility
 
 When `TeamComponent`'s role editor is enabled (`ShowRoles`), it offers every registered tenant role by default. To hide feature-gated roles from teams where the feature is disabled, register an `ITenantRoleVisibilityProvider` (from `Tharga.Team`):

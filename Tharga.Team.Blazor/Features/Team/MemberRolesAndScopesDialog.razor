@@ -1,0 +1,92 @@
+@inject DialogService DialogService
+@inject IThargaTextProvider TextProvider
+
+@* A member's tenant roles and scope overrides, for a member grid with no columns for them (Tharga/Team#577). It only edits: TeamMembersView gates and saves. *@
+<RadzenStack Orientation="Orientation.Vertical" JustifyContent="JustifyContent.SpaceBetween" Gap="1rem" Style="height: 100%;">
+    <RadzenStack Orientation="Orientation.Vertical" Gap="0.75rem">
+        @if (ShowRoles)
+        {
+            <RadzenStack Orientation="Orientation.Vertical" Gap="0" data-member-roles>
+                <RadzenLabel Text="@_text[TeamComponentText.ColumnRoles]" />
+                <RoleEditor Roles="@Roles" Selected="@_roles" SelectedChanged="@OnRolesChanged" Style="width: 100%;" />
+            </RadzenStack>
+        }
+        @if (ShowScopeOverrides)
+        {
+            <RadzenStack Orientation="Orientation.Vertical" Gap="0" data-member-scope-overrides>
+                <RadzenLabel Text="@_text[TeamComponentText.ColumnScopeOverrides]" />
+                <ScopeOverrideEditor AllScopes="@AllScopes"
+                                     Descriptions="@Descriptions"
+                                     InheritedScopes="@_inherited"
+                                     Overrides="@_overrides"
+                                     HiddenScopes="@HiddenScopes"
+                                     OverridesChanged="@(o => _overrides = o)"
+                                     Style="width: 100%;" />
+            </RadzenStack>
+        }
+    </RadzenStack>
+
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
+        <RadzenButton Text="@_text[TeamComponentText.Save]" Click="@Save" data-save />
+        <CancelButton Click="@Cancel" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    /// <summary>Whether the tenant-role editor is shown.</summary>
+    [Parameter] public bool ShowRoles { get; set; }
+
+    /// <summary>The roles that can be chosen: the team's visible roles. A hidden role the member already holds is kept by the editor.</summary>
+    [Parameter] public IReadOnlyList<TenantRoleDefinition> Roles { get; set; } = [];
+
+    /// <summary>The member's tenant roles now.</summary>
+    [Parameter] public IReadOnlyCollection<string> SelectedRoles { get; set; } = [];
+
+    /// <summary>Whether the scope-override editor is shown.</summary>
+    [Parameter] public bool ShowScopeOverrides { get; set; }
+
+    /// <summary>The scopes an override can name.</summary>
+    [Parameter] public IReadOnlyCollection<string> AllScopes { get; set; } = [];
+
+    /// <summary>Each scope's description, for the editor's tooltips.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string> Descriptions { get; set; }
+
+    /// <summary>Scopes the team hides, which the editor neither shows nor drops.</summary>
+    [Parameter] public IReadOnlySet<string> HiddenScopes { get; set; }
+
+    /// <summary>The member's scope overrides now.</summary>
+    [Parameter] public IReadOnlyCollection<string> Overrides { get; set; } = [];
+
+    /// <summary>The scopes the member holds without overrides, given the roles chosen, so the editor follows the role editor.</summary>
+    [Parameter] public Func<IReadOnlyCollection<string>, IReadOnlyCollection<string>> InheritedScopesFor { get; set; }
+
+    private TextSet _text = TextSet.Empty;
+    private string[] _roles = [];
+    private string[] _overrides = [];
+    private IReadOnlyCollection<string> _inherited = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _text = await TextProvider.ResolveAsync(TeamComponentText.All);
+        _roles = SelectedRoles?.ToArray() ?? [];
+        _overrides = Overrides?.ToArray() ?? [];
+        _inherited = InheritedScopesFor?.Invoke(_roles) ?? [];
+    }
+
+    private void OnRolesChanged(string[] roles)
+    {
+        _roles = roles ?? [];
+        _inherited = InheritedScopesFor?.Invoke(_roles) ?? [];
+    }
+
+    private void Save()
+        => DialogService.Close(new MemberRolesAndScopesChange(
+            MemberRolesAndScopesChange.Of(ShowRoles, SelectedRoles, _roles),
+            MemberRolesAndScopesChange.Of(ShowScopeOverrides, Overrides, _overrides)));
+
+    private Task Cancel()
+    {
+        DialogService.Close(null);
+        return Task.CompletedTask;
+    }
+}

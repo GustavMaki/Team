@@ -75,7 +75,7 @@ public class ApiKeyManagementInCircuitTests
 
         await sut.CreateKeyAsync(Team, "Mine", AccessLevel.User, ownerScoped: true);
 
-        await inner.Received(1).CreateKeyAsync(Team, "Mine", AccessLevel.User, Arg.Any<string[]>(), Arg.Any<string[]>(), Arg.Any<DateTime?>(), Arg.Any<IReadOnlyList<Tag>>(), "alice", "m1");
+        await inner.Received(1).CreateKeyAsync(Team, "Mine", AccessLevel.User, Arg.Any<string[]>(), Arg.Any<string[]>(), Arg.Any<DateTime?>(), Arg.Any<IReadOnlyList<Tag>>(), "alice", "m1", "m1");
     }
 
     /// <summary>Nobody can be named, so nobody owns it: a caller only ever mints a key owned by themselves.</summary>
@@ -87,7 +87,7 @@ public class ApiKeyManagementInCircuitTests
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CreateKeyAsync(Team, "Mine", AccessLevel.User, ownerScoped: true));
 
         Assert.Contains("no team-member context", error.Message);
-        await inner.DidNotReceiveWithAnyArgs().CreateKeyAsync(default, default, default, default, default, default, default, default, default);
+        await inner.DidNotReceiveWithAnyArgs().CreateKeyAsync(default, default, default, default, default, default, default, default, default, default);
     }
 
     [Fact]
@@ -100,18 +100,18 @@ public class ApiKeyManagementInCircuitTests
 
         await Assert.ThrowsAnyAsync<Exception>(() => sut.CreateKeyAsync(Team, "Mine", AccessLevel.User, ownerScoped: true));
 
-        await inner.DidNotReceiveWithAnyArgs().CreateKeyAsync(default, default, default, default, default, default, default, default, default);
+        await inner.DidNotReceiveWithAnyArgs().CreateKeyAsync(default, default, default, default, default, default, default, default, default, default);
     }
 
-    /// <summary>A shared key from the same form never needed an owner, and still gets none.</summary>
+    /// <summary>A shared key from the same form never needed an owner, and still gets none. It is stamped with the caller as a member too (Tharga/Team#578).</summary>
     [Fact]
-    public async Task ASharedKey_HasNoOwner_AndIsStampedWithTheCallersName()
+    public async Task ASharedKey_HasNoOwner_AndIsStampedWithTheCallersName_AndMemberKey()
     {
         var (sut, inner) = InACircuit(Circuit(memberKey: "m1"));
 
         await sut.CreateKeyAsync(Team, "Shared", AccessLevel.User);
 
-        await inner.Received(1).CreateKeyAsync(Team, "Shared", AccessLevel.User, Arg.Any<string[]>(), Arg.Any<string[]>(), Arg.Any<DateTime?>(), Arg.Any<IReadOnlyList<Tag>>(), "alice", null);
+        await inner.Received(1).CreateKeyAsync(Team, "Shared", AccessLevel.User, Arg.Any<string[]>(), Arg.Any<string[]>(), Arg.Any<DateTime?>(), Arg.Any<IReadOnlyList<Tag>>(), "alice", null, "m1");
     }
 
     // --- seeing and managing them ---
@@ -179,6 +179,6 @@ public class ApiKeyManagementInCircuitTests
 
         await sut.CreateKeyAsync(Team, "Mine", AccessLevel.User, ownerScoped: true);
 
-        await inner.Received(1).CreateKeyAsync(Team, "Mine", AccessLevel.User, Arg.Any<string[]>(), Arg.Any<string[]>(), Arg.Any<DateTime?>(), Arg.Any<IReadOnlyList<Tag>>(), "alice", "m9");
+        await inner.Received(1).CreateKeyAsync(Team, "Mine", AccessLevel.User, Arg.Any<string[]>(), Arg.Any<string[]>(), Arg.Any<DateTime?>(), Arg.Any<IReadOnlyList<Tag>>(), "alice", "m9", "m9");
     }
 }

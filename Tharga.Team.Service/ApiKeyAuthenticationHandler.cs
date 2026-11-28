@@ -297,6 +297,10 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<AuthenticationS
                 claims.Add(new Claim(TeamClaimTypes.ApiKeyOwner, key.OwnerMemberKey));
             }
 
+            // Who created the key, whether or not they are still in the team: it names a person, it grants nothing (see TeamClaimTypes.ApiKeyCreator).
+            if (!string.IsNullOrEmpty(key.CreatedByMemberKey))
+                claims.Add(new Claim(TeamClaimTypes.ApiKeyCreator, key.CreatedByMemberKey));
+
             claims.Add(new Claim(TeamClaimTypes.TeamKey, key.TeamKey));
             claims.Add(new Claim(TeamClaimTypes.AccessLevel, accessLevel.ToString()));
 

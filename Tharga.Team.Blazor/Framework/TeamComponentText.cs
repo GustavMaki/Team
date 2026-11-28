@@ -148,6 +148,9 @@ public static class TeamComponentText
     public static readonly TextKey ActionRestoreAccess = new("team.component.actionRestoreAccess", "Restore access");
     public static readonly TextKey ActionSuspendAccess = new("team.component.actionSuspendAccess", "Suspend access");
     public static readonly TextKey ActionRemoveMember = new("team.component.actionRemoveMember", "Remove member");
+
+    /// <summary>The member row action that opens the role and scope-override editors in a dialog, when the grid has no columns for them (Tharga/Team#577).</summary>
+    public static readonly TextKey ActionEditRolesAndScopes = new("team.component.actionEditRolesAndScopes", "Edit roles & scopes");
     public static readonly TextKey ActionInviteUser = new("team.component.actionInviteUser", "Invite user");
     public static readonly TextKey ActionSetIcon = new("team.component.actionSetIcon", "Set icon");
     public static readonly TextKey ActionTransferOwnership = new("team.component.actionTransferOwnership", "Transfer ownership");
@@ -160,6 +163,14 @@ public static class TeamComponentText
 
     /// <summary><c>{0}</c> is the member's name.</summary>
     public static readonly TextKey AuditSubjectTitle = new("team.component.auditSubjectTitle", "Done to — {0}");
+
+    /// <summary>The title of the dialog <see cref="ActionEditRolesAndScopes"/> opens. <c>{0}</c> is the member's name.</summary>
+    public static readonly TextKey EditRolesAndScopesTitle = new("team.component.editRolesAndScopesTitle", "Roles & scopes — {0}");
+
+    /// <summary>The confirming button of that dialog.</summary>
+    public static readonly TextKey Save = new("team.component.save", "Save");
+
+    public static readonly TextKey CouldNotChangeRolesAndScopes = new("team.component.couldNotChangeRolesAndScopes", "Could not change roles and scopes");
 
     /// <summary>Every key here, for the component building its <see cref="TextSet"/>.</summary>
     public static readonly TextKey[] All =
@@ -174,6 +185,7 @@ public static class TeamComponentText
         ConsentAccessFor, ConfirmDeleteTeam, ConfirmSuspendTitle, ConfirmSuspendDetail, CouldNotSuspend,
         CouldNotRestore, SuspendedTooltip, SuspendedByTooltip, ActionCopyInviteLink, ActionAuditLog, ActionAuditSubject,
         ActionRestoreAccess, ActionSuspendAccess, ActionRemoveMember, ActionInviteUser, ActionSetIcon,
-        ActionTransferOwnership, ActionLeaveTeam, ActionDeleteTeam, ActionRenameTeam, AuditLogTitle, AuditSubjectTitle, HideNoAccessTeams, ShowAllTeams
+        ActionTransferOwnership, ActionLeaveTeam, ActionDeleteTeam, ActionRenameTeam, AuditLogTitle, AuditSubjectTitle, HideNoAccessTeams, ShowAllTeams,
+        ActionEditRolesAndScopes, EditRolesAndScopesTitle, Save, CouldNotChangeRolesAndScopes
     ];
 }

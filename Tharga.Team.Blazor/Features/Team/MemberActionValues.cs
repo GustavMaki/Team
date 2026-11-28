@@ -19,9 +19,12 @@ internal static class MemberActionValues
     internal const string SuspendMember = "suspend-member";
     internal const string RestoreMember = "restore-member";
 
+    /// <summary>Opens the member's roles and scope overrides in a dialog, when the grid has no columns for them (Tharga/Team#577).</summary>
+    internal const string EditRolesAndScopes = "edit-roles-scopes";
+
     /// <summary>Every value the component routes internally.</summary>
     internal static IReadOnlyList<string> All { get; } =
-        [CopyInvite, RemoveMember, MemberAudit, MemberAuditSubject, SuspendMember, RestoreMember];
+        [CopyInvite, RemoveMember, MemberAudit, MemberAuditSubject, SuspendMember, RestoreMember, EditRolesAndScopes];
 
     /// <summary>
     /// Whether <paramref name="value"/> is one the component handles itself.
@@ -29,7 +32,7 @@ internal static class MemberActionValues
     /// <remarks>
     /// A host value that collides with one of these is handled as the built-in, not forwarded — the built-in
     /// behaviour is what a member row's Remove or Suspend has to keep meaning. Hosts pick their own values,
-    /// and these six are documented, so a collision is a choice rather than an accident.
+    /// and these are documented, so a collision is a choice rather than an accident.
     /// </remarks>
     internal static bool IsBuiltIn(string value) => All.Contains(value);
 }

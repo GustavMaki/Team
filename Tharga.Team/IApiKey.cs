@@ -33,6 +33,18 @@ public interface IApiKey
     string OwnerMemberKey { get; }
 
     /// <summary>
+    /// The member key (<see cref="ITeamMember.Key"/>) of the person who created this team key, or null when no member did: an auto-generated key, one
+    /// created by another key, a system key, or one created before the creator was recorded. A key call carries it as
+    /// <see cref="TeamClaimTypes.ApiKeyCreator"/>.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="CreatedBy"/> is whatever name the identity provider gave, which can be an e-mail, a display name or an object id. This is the member,
+    /// so a host can name the person behind a shared key as <see cref="OwnerMemberKey"/> lets it name the owner of a personal one (Tharga/Team#578).
+    /// A default member, so a host's own key type still compiles and records no creator.
+    /// </remarks>
+    string CreatedByMemberKey => null;
+
+    /// <summary>
     /// System-set key-value tags on this API key. A list (not a map), so a key may repeat.
     /// Set only at creation via the service; immutable thereafter and not editable from the UI.
     /// Each tag is surfaced as a <c>tag.{Key}</c> claim on the authenticated principal.
