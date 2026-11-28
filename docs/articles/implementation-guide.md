@@ -1750,6 +1750,15 @@ A **personal system key** is checked the same way, as far as a system key can be
 
 Shared keys are unaffected and never trigger an owner lookup.
 
+#### Who created a shared key
+
+A team key also records the member who created it, as `IApiKey.CreatedByMemberKey`, and a call made with the key carries that member key as the **`ApiKeyCreator` claim** (`TeamClaimTypes.ApiKeyCreator`) (Tharga/Team#578). A host that must name a person behind every write, as a correction under bookkeeping rules has to, can then name one for a shared key as well, and need not limit team keys to `ApiKeyOwnership.Personal`. `CreatedBy` stays the creator's name as the identity provider gave it, which can be an e-mail, a display name or an object id.
+
+- **Set by `IApiKeyManagementService.CreateKeyAsync`** from the caller's member key, and kept when the key is refreshed. A personal key carries it too, with the same value as `ApiKeyOwner`, so one claim names the person for either kind.
+- **None** for a key no member created: simple mode's auto-created keys, a key created by another key, a system key, and every key created before this was recorded. Such a key carries no `ApiKeyCreator` claim.
+- **Who created the key, not who stands behind it now.** The claim is set whether or not the creator is still in the team: a shared key keeps working after they leave, and checking would cost a member lookup on every call of every shared key. A host that must know looks the member up itself. Like `ApiKeyOwner`, it is not a `MemberKey` claim and grants nothing.
+- **A custom key store keeps compiling.** `IApiKey.CreatedByMemberKey` defaults to null, and the `IApiKeyAdministrationService.CreateKeyAsync` overload that takes `createdByMemberKey` defaults to calling the one without it, so such a store records no creator. Implement that overload, and keep the value across `RefreshKeyAsync`, to record them. A decorator forwards both overloads.
+
 #### Cleanup when the owner leaves
 
 When someone stops being a member — `RemoveMemberAsync`, `LeaveTeamAsync`, or `RemoveUserFromAllTeamsAsync` (user deletion) — their private keys in that team are **deleted** by default. To keep them for audit instead, disable them:
@@ -2849,6 +2858,20 @@ than a control that can only be set to nothing. Every role and scope picker — 
 `<SystemApiKeyView>`, `<TenantRoleManager>` and the access-simulation dialog — has a case-insensitive search
 box, so a long scope list can be narrowed by typing.
 
+With both editors on, the member grid is wide, and they are changed seldom. `RolesAndScopesPlacement="RolesAndScopesPlacement.Menu"`
+drops the two columns and puts an **Edit roles & scopes** entry in each member row's menu instead, which opens the same editors
+in a dialog (Tharga/Team#577):
+
+```razor
+<TeamComponent TMember="MyMember" ShowRoles="true" ShowScopeOverrides="true" RolesAndScopesPlacement="RolesAndScopesPlacement.Menu" />
+```
+
+The entry is on the rows the columns are editable on (`member:manage` on the team, not your own row, not the owner's), only
+while at least one of the two editors is offered, and the dialog saves only what changed. `ShowRoles` and `ShowScopeOverrides`
+still decide which editors there are. The default, `RolesAndScopesPlacement.Columns`, is the grid as it was. With the menu, a
+caller who cannot edit sees no roles in the grid; the `(i)` tooltip still names where each scope comes from.
+`<TeamMembersView>` takes the same parameter.
+
 ### How it works
 
 When a team member is assigned the "Editor" role, they automatically receive the `feature:read` and `feature:write` scopes in addition to their access-level scopes. Roles are combined — a member with both "Editor" and "Auditor" gets all scopes from both. Members/keys store the role **names**; the scopes are resolved live from the registry (change a role's scopes and it applies to all assignees).
@@ -3326,7 +3349,7 @@ the built-ins. This is only about the two the toolkit renders.
 | `<AccessSimulationIndicator>` | none — renders only while a run-as simulation is active |
 | `<TeamNotificationMenu>` | none — optional top-bar bell; the badge counts [access requests](access-requests.md) awaiting the caller's decision |
 | `<TeamAccessRequestButton>` | `TeamKey` (required), `ButtonStyle`, `Size`, `Changed` — places *Request access* / *Withdraw* anywhere; renders nothing for a caller who cannot ask |
-| `<TeamComponent>` | `ShowScopeTooltip` (default true), `ShowScopeOverrides`, `ShowRoles`, `ShowSelectedTeamOnly`, `ShowAllTeamsSwitch` (default true), `CreateTeamRequested` (intercept the "Create new Team" button), plus the member-row hooks below |
+| `<TeamComponent>` | `ShowScopeTooltip` (default true), `ShowScopeOverrides`, `ShowRoles`, `RolesAndScopesPlacement` (`Columns` default, or `Menu`), `ShowSelectedTeamOnly`, `ShowAllTeamsSwitch` (default true), `CreateTeamRequested` (intercept the "Create new Team" button), plus the member-row hooks below |
 | `<TeamMembersView>` | One team's members, consent and actions: `TeamKey` (default: the selected team), `ShowHeader` (default true), and the member parameters of `TeamComponent` |
 | `<CreateTeamButton>` | The "Create new Team" button on its own: `CreateTeamRequested`, `Created`, `Text`, `Disabled`; honours `CreateTeamPath` and `AllowTeamCreation` |
 | `<ApiKeyView>` | `ShowScopeTooltip` (true), `ShowScopeOverrides`, `ShowRoles`, `ShowLastUsed` (true), `ShowExpiryDatePicker`, `ShowTags` (`bool?`, null=auto), `ChipTagKeys`, `ShowAuditLogButton`, `ShowPrivateKeys` (`Mine`), `AllowPrivilegedAccess` |
@@ -3357,8 +3380,8 @@ second grid beside the first:
 
 Raw columns rather than a per-row template, so an added column carries its own header, width and sorting.
 
-**Six action values are the component's own** — `copy-invite`, `remove-member`, `member-audit`, `member-audit-subject`,
-`suspend-member`, `restore-member`. An item using one of those is handled as that built-in rather than
+**Seven action values are the component's own** — `copy-invite`, `remove-member`, `member-audit`, `member-audit-subject`,
+`suspend-member`, `restore-member`, `edit-roles-scopes`. An item using one of those is handled as that built-in rather than
 forwarded, so pick something else; matching is exact, so a prefix or a different casing is yours.
 
 **Your action appears even where the built-ins do not.** On a row the caller can take no built-in action on —

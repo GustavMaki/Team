@@ -25,15 +25,18 @@ Decisions and scope: see `feature.md` (confirmed 2026-11-28).
       The dialog closes with only what changed, so an untouched editor saves and audits nothing; a failed save is
       notified, not thrown. The entry is the first management action, so it is the primary half on a member's row.
       16 new tests in `MemberRolesAndScopesTests`; the routing set, text coverage and button order pick up the rest.
-- [~] 3. Docs: README(s), implementation guide (API keys, team component), the member action values in
+- [x] 3. Docs: README(s), implementation guide (API keys, team component), the member action values in
       `user-management.md`.
-- [ ] 4. Version: `MAJOR_MINOR` 4.10 in its own `build:` commit.
+      Done: the guide's API key section has "Who created a shared key", the Team UI section the menu placement, the
+      component table the parameter, and both places listing the built-in action values say seven. The Blazor README
+      has a short section. `user-management.md` lists no action values, so it needed nothing.
+- [~] 4. Version: `MAJOR_MINOR` 4.10 in its own `build:` commit.
 - [ ] 5. Full test suite, push the branch for testing (waits for approval).
 
 ## Last session
 
-2026-11-28: plan confirmed, branch created from `master`, steps 0-2 done. Next: step 3, docs.
+2026-11-28: plan confirmed, branch created from `master`, steps 0-3 done. Next: step 4, version.
 
 ## README changes needed at completion
 
-To be decided in step 3.
+Done in step 3: root README (the seven action values) and the Blazor README (roles and scopes from the row's menu).
