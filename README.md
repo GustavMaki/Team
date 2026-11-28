@@ -275,8 +275,8 @@ See [Team-claim revalidation](docs/articles/implementation-guide.md#team-claim-r
 ## Session limits
 
 A host can limit how long a sign-in lasts, per team: register an `ISessionPolicy` returning a max age from
-the sign-in, an idle timeout, and whether a person may have one session in the team at a time (the newest sign-in
-wins). Every sign-in then becomes a server-side session, checked on each request and in each live circuit, ended and
+the sign-in, an idle timeout, and whether a person may have one session in the team at a time (the session started
+last wins, even when the identity provider signed them in silently from an older sign-on). Every sign-in then becomes a server-side session, checked on each request and in each live circuit, ended and
 audited once, and the browser is told why. Idle time counts what the person does inside a circuit too. With no policy
 registered, nothing changes; cookies from before the upgrade are adopted, never signed out.
 
