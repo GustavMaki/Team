@@ -39,13 +39,21 @@
       through the session evaluator.
       Done. The contract says newer is by `StartedAt`, a session with none counts from its sign-in, a tie goes to
       the session entering. End-to-end test starts both sessions through the service with real `auth_time` claims.
-- [~] 4. Docs: implementation guide session limits, README, `MAJOR_MINOR` 4.10.
-- [ ] 5. Full test suite, push the branch for testing.
+- [x] 4. Docs: implementation guide session limits, README, `MAJOR_MINOR` 4.10.
+      Done: the session-limits bullet says newer means started later and a max age still counts from `auth_time`;
+      the README line too; `build: version 4.10` as its own commit.
+- [~] 5. Full test suite, push the branch for testing.
+      17,428 tests on net10.0 and net11.0, 24 new: all pass but
+      `SupportAssistantLimitViewTests.ATeamLimitOfNone_IsKeptAsNone_WhenEdited` on net11.0, which fails now and then
+      under parallel load (known since #574), passes alone 5 of 5 and passed in the step 0 run. No new warnings.
+      Push waits for approval.
 
 ## Last session
 
-2026-11-28: branch created, issue assigned, plan written. Next: confirm the decisions above, then step 0.
+2026-11-28: plan confirmed, steps 0-4 done, full suite green apart from the known flaky view test. Next: push for
+testing on approval, then the close-out commit and the PR. A separate issue drafted, not posted: a max age counts
+from `auth_time`, so a silent single sign-on older than the max age signs the person straight back out.
 
 ## README changes needed at completion
 
-Probably none: the root README says "the newest sign-in wins", still true as a person reads it. Check it.
+Done in step 4: the root README's session-limits line says the session started last wins.
