@@ -20,6 +20,18 @@
         width: max-content !important;
         max-width: calc(100vw - 2rem);
     }
+
+    /* The entry for creating a team at the end of the open list (Tharga/Team#580), set off from the teams by a divider. */
+    .tharga-team-selector-create {
+        border-top: var(--rz-border-normal, 1px solid var(--rz-base-300));
+        padding: 0.5rem 0.75rem;
+    }
+
+    .tharga-team-selector-create a {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
 </style>
 
 <AuthorizeView>
@@ -32,7 +44,7 @@
         }
         else if (_teams.Length == 0)
         {
-            @if (TeamSelectorGate.ShowCreateTeamLink(_teams.Length, _allowTeamCreation, ShowCreateTeamLink))
+            @if (TeamSelectorGate.ShowCreateTeamLink(_teams.Length, _allowTeamCreation, Mode))
             {
                 @if (CreateTeamRequested.HasDelegate)
                 {
@@ -44,7 +56,7 @@
                 }
             }
         }
-        else if (TeamSelectorGate.ShowSelectedTeamName(_teams.Length, SelectedTeam != null))
+        else if (TeamSelectorGate.ShowSelectedTeamName(_teams.Length, SelectedTeam != null, OffersCreateEntry))
         {
             <TeamAvatar Team="SelectedTeam" Size="24px" />
             <span>@SelectedTeam.Name</span>
@@ -54,10 +66,11 @@
                              title="@SuspendedTitle" />
             }
         }
-        else if (TeamSelectorGate.ShowPicker(_teams.Length, SelectedTeam != null))
+        else if (TeamSelectorGate.ShowPicker(_teams.Length, SelectedTeam != null, OffersCreateEntry))
         {
-            <RadzenDropDown @bind-Value=@SelectedTeam Data="@(_teams.OrderBy(f => f.Name))" TextProperty="Name"
+            <RadzenDropDown TValue="ITeam" @ref="_picker" @bind-Value=@SelectedTeam Data="@(_teams.OrderBy(f => f.Name))" TextProperty="Name"
                             Placeholder="@_selectTeamText" class="tharga-team-selector"
+                            FooterTemplate="@(OffersCreateEntry ? CreateTeamEntry : null)"
                             AllowFiltering="@TeamSelectorGate.ShowFilter(_teams.Length, FilterThreshold, AllowFiltering)"
                             FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
                             FilterOperator="StringFilterOperator.Contains">
@@ -110,7 +123,8 @@
 
 @code {
     /// <summary>
-    /// Optional callback invoked when a teamless user activates the built-in "Create team" link.
+    /// Optional callback invoked when a teamless user activates the built-in "Create team" link, or anyone activates
+    /// the "Create team" entry at the end of the list (<see cref="CreateTeamLinkMode.Always"/>).
     /// When set, it takes precedence over <see cref="ThargaBlazorOptions.CreateTeamPath"/> and the
     /// default <c>/team</c> navigation — letting a host launch its own onboarding flow (e.g. a dialog).
     /// When unset, the link navigates to <c>CreateTeamPath</c> (if configured) or <c>/team</c>.
@@ -129,8 +143,30 @@
     /// which the service enforces as well as the UI. Setting this parameter instead would hide the link
     /// and leave the capability, which is the shape of a security bug rather than a fix.
     /// </para>
+    /// <para>
+    /// <see cref="CreateTeamLink"/> says the same and more. False here is the same as
+    /// <see cref="CreateTeamLinkMode.Never"/> and wins over any mode, so a host that set it keeps what it has.
+    /// </para>
     /// </remarks>
     [Parameter] public bool ShowCreateTeamLink { get; set; } = true;
+
+    /// <summary>
+    /// When the selector offers a way to create a team. Default <see cref="CreateTeamLinkMode.WhenNoTeams"/>: the
+    /// link for a caller who belongs to no team, as before (Tharga/Team#580).
+    /// </summary>
+    /// <remarks>
+    /// <see cref="CreateTeamLinkMode.Always"/> also ends the open list with a "Create team" entry for a caller who
+    /// has teams, below the teams, and shows a caller with one team the list instead of the team's name. The
+    /// selector is where people switch teams, so it is where they look for a new one; a host whose team page shows
+    /// one team has no other natural place for it. The entry does what the link does: <see cref="CreateTeamRequested"/>,
+    /// then <see cref="ThargaBlazorOptions.CreateTeamPath"/>, then <c>/team</c>.
+    /// <para>
+    /// <b>Presentation only</b>, like <see cref="ShowCreateTeamLink"/>: every mode is gated on
+    /// <see cref="ThargaBlazorOptions.AllowTeamCreation"/>, and <see cref="CreateTeamLinkMode.Never"/> hides the offer
+    /// without stopping anyone creating a team.
+    /// </para>
+    /// </remarks>
+    [Parameter] public CreateTeamLinkMode CreateTeamLink { get; set; } = CreateTeamLinkMode.WhenNoTeams;
 
     /// <summary>
     /// How many teams there must be before the selector offers a search box. Defaults to
@@ -349,5 +385,50 @@
     private async Task InvokeCreateTeamRequested()
     {
         if (CreateTeamRequested.HasDelegate) await CreateTeamRequested.InvokeAsync();
+    }
+
+    private RadzenDropDown<ITeam> _picker;
+
+    private CreateTeamLinkMode Mode => TeamSelectorGate.EffectiveMode(CreateTeamLink, ShowCreateTeamLink);
+
+    private bool OffersCreateEntry => TeamSelectorGate.ShowCreateTeamEntry(_teams?.Length ?? 0, _allowTeamCreation, Mode);
+
+    /// <summary>
+    /// The "Create team" entry at the end of the open list (Tharga/Team#580): the host's callback when it has one,
+    /// otherwise a real link to the create path, as the teamless link is.
+    /// </summary>
+    /// <remarks>
+    /// In the dropdown's footer, below the teams, rather than a team-shaped item in its data, which would bind to the
+    /// selection. The list is closed first: the selector stays on screen across navigation and behind a host's
+    /// dialog, and the open list would stay with it. A click stops at the entry, so it never reaches the
+    /// dropdown's own click handler, which opens the list and cancels a link.
+    /// </remarks>
+    private RenderFragment CreateTeamEntry =>
+    @<div class="tharga-team-selector-create" data-create-team-entry>
+        @if (CreateTeamRequested.HasDelegate)
+        {
+            <a href="" class="rz-link" @onclick="CreateFromListAsync" @onclick:preventDefault @onclick:stopPropagation>
+                <RadzenIcon Icon="add" />
+                <span>@_createTeamText</span>
+            </a>
+        }
+        else
+        {
+            <a href="@_createTeamPath" class="rz-link" @onclick="CloseListAsync" @onclick:stopPropagation>
+                <RadzenIcon Icon="add" />
+                <span>@_createTeamText</span>
+            </a>
+        }
+    </div>;
+
+    private async Task CloseListAsync()
+    {
+        if (_picker != null) await _picker.ClosePopup();
+    }
+
+    private async Task CreateFromListAsync()
+    {
+        await CloseListAsync();
+        await InvokeCreateTeamRequested();
     }
 }
