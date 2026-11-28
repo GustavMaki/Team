@@ -1,8 +1,8 @@
 ﻿namespace Tharga.Team.Blazor.Features.Team;
 
 /// <summary>
-/// Decides what the team selector offers: a way to create a team when the caller belongs to none, and a
-/// way to search when they belong to too many to scan.
+/// Decides what the team selector offers: a way to create a team when the caller belongs to none (or, when the
+/// host asks for it, at the end of the list), and a way to search when they belong to too many to scan.
 /// </summary>
 /// <remarks>
 /// Pure and static so it is unit-testable — the project has no bUnit, so a decision left in razor markup
@@ -37,7 +37,34 @@ internal static class TeamSelectorGate
     /// so it gets its own switch rather than being folded into the option that the service also reads.
     /// </remarks>
     public static bool ShowCreateTeamLink(int teamCount, bool allowTeamCreation, bool showLink = true)
-        => teamCount == 0 && allowTeamCreation && showLink;
+        => ShowCreateTeamLink(teamCount, allowTeamCreation, EffectiveMode(CreateTeamLinkMode.WhenNoTeams, showLink));
+
+    /// <summary>
+    /// The mode that applies once the older <c>ShowCreateTeamLink</c> switch is taken into account: false turns the
+    /// link and the entry off whatever <paramref name="mode"/> says, so a host that set it keeps what it has.
+    /// </summary>
+    public static CreateTeamLinkMode EffectiveMode(CreateTeamLinkMode mode, bool showLink)
+        => showLink ? mode : CreateTeamLinkMode.Never;
+
+    /// <summary>Whether the teamless branch offers its "Create team" link, under <paramref name="mode"/>.</summary>
+    /// <param name="teamCount">Teams the caller can see.</param>
+    /// <param name="allowTeamCreation">The host's <c>AllowTeamCreation</c> option, the one input that is a permission.</param>
+    /// <param name="mode">The effective mode, from <see cref="EffectiveMode"/>.</param>
+    public static bool ShowCreateTeamLink(int teamCount, bool allowTeamCreation, CreateTeamLinkMode mode)
+        => teamCount == 0 && allowTeamCreation && mode != CreateTeamLinkMode.Never;
+
+    /// <summary>
+    /// Whether the open list ends with a "Create team" entry, for a caller who already has teams (Tharga/Team#580).
+    /// </summary>
+    /// <remarks>
+    /// Only under <see cref="CreateTeamLinkMode.Always"/>, and never without <paramref name="allowTeamCreation"/>.
+    /// A caller with no team is not covered here: they have no list, and get the link instead.
+    /// </remarks>
+    /// <param name="teamCount">Teams the caller can see.</param>
+    /// <param name="allowTeamCreation">The host's <c>AllowTeamCreation</c> option.</param>
+    /// <param name="mode">The effective mode, from <see cref="EffectiveMode"/>.</param>
+    public static bool ShowCreateTeamEntry(int teamCount, bool allowTeamCreation, CreateTeamLinkMode mode)
+        => teamCount > 0 && allowTeamCreation && mode == CreateTeamLinkMode.Always;
 
     /// <summary>
     /// Whether the selector renders the selected team's name instead of a control.
@@ -49,8 +76,12 @@ internal static class TeamSelectorGate
     /// <param name="teamCount">Teams the caller can see, which for a <c>teams:read</c> holder is every team
     /// in the deployment rather than the ones they belong to.</param>
     /// <param name="hasSelection">Whether a team is currently selected.</param>
-    public static bool ShowSelectedTeamName(int teamCount, bool hasSelection)
-        => teamCount == 1 && hasSelection;
+    /// <param name="offersCreateEntry">
+    /// Whether the list would end with a "Create team" entry (<see cref="ShowCreateTeamEntry"/>). Then the list has
+    /// something to offer beyond the one team, and the name gives way to it.
+    /// </param>
+    public static bool ShowSelectedTeamName(int teamCount, bool hasSelection, bool offersCreateEntry = false)
+        => teamCount == 1 && hasSelection && !offersCreateEntry;
 
     /// <summary>
     /// Whether the selector renders the picker. True for every visible-teams state except the one
@@ -73,8 +104,9 @@ internal static class TeamSelectorGate
     /// </remarks>
     /// <param name="teamCount">Teams the caller can see.</param>
     /// <param name="hasSelection">Whether a team is currently selected.</param>
-    public static bool ShowPicker(int teamCount, bool hasSelection)
-        => teamCount > 0 && !ShowSelectedTeamName(teamCount, hasSelection);
+    /// <param name="offersCreateEntry">Whether the list would end with a "Create team" entry.</param>
+    public static bool ShowPicker(int teamCount, bool hasSelection, bool offersCreateEntry = false)
+        => teamCount > 0 && !ShowSelectedTeamName(teamCount, hasSelection, offersCreateEntry);
 
     /// <summary>
     /// The team count at and above which the selector offers a search box.

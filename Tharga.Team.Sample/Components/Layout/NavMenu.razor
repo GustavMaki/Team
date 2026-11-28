@@ -25,7 +25,8 @@
             <AccessSimulationIndicator />
             @* Access requests waiting for this user's decision, and their own waiting requests. *@
             <TeamNotificationMenu />
-            <TeamSelector />
+            @* Create team stays at the end of the list once the user has teams, not only while they have none. *@
+            <TeamSelector CreateTeamLink="CreateTeamLinkMode.Always" />
             <LoginDisplay />
         </RadzenStack>
     </RadzenStack>
