@@ -53,7 +53,7 @@ public class ApiKeyViewInCircuitTests : BunitContext
 
         _store.Setup(x => x.GetKeysAsync(Team)).Returns(Empty);
         _store.Setup(x => x.CreateKeyAsync(Team, It.IsAny<string>(), It.IsAny<AccessLevel>(), It.IsAny<string[]>(), It.IsAny<string[]>(), It.IsAny<DateTime?>(),
-                It.IsAny<IReadOnlyList<Tag>>(), It.IsAny<string>(), It.IsAny<string>()))
+                It.IsAny<IReadOnlyList<Tag>>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
             .ReturnsAsync(Mock.Of<IApiKey>());
 
         // No request: this is what a circuit's calls see.
@@ -102,19 +102,19 @@ public class ApiKeyViewInCircuitTests : BunitContext
         await CreateAsync(view, personal: true);
 
         view.WaitForAssertion(() => _store.Verify(x => x.CreateKeyAsync(Team, "Evaluation", It.IsAny<AccessLevel>(), It.IsAny<string[]>(), It.IsAny<string[]>(),
-            It.IsAny<DateTime?>(), It.IsAny<IReadOnlyList<Tag>>(), "alice", MemberKey), Times.Once));
+            It.IsAny<DateTime?>(), It.IsAny<IReadOnlyList<Tag>>(), "alice", MemberKey, MemberKey), Times.Once));
     }
 
-    /// <summary>A shared key from the same form never needed an owner, and still gets none.</summary>
+    /// <summary>A shared key from the same form never needed an owner, and still gets none. It does record who created it (Tharga/Team#578).</summary>
     [Fact]
-    public async Task ASharedKey_IsStillCreated_WithNoOwner()
+    public async Task ASharedKey_IsStillCreated_WithNoOwner_AndTheCallerAsItsCreator()
     {
         var view = RenderInACircuit();
 
         await CreateAsync(view, personal: false);
 
         view.WaitForAssertion(() => _store.Verify(x => x.CreateKeyAsync(Team, "Evaluation", It.IsAny<AccessLevel>(), It.IsAny<string[]>(), It.IsAny<string[]>(),
-            It.IsAny<DateTime?>(), It.IsAny<IReadOnlyList<Tag>>(), "alice", null), Times.Once));
+            It.IsAny<DateTime?>(), It.IsAny<IReadOnlyList<Tag>>(), "alice", null, MemberKey), Times.Once));
     }
 
     /// <summary>When the circuit carries no member key there is nobody to own it, and nothing is stored.</summary>
@@ -126,6 +126,6 @@ public class ApiKeyViewInCircuitTests : BunitContext
         await CreateAsync(view, personal: true);
 
         _store.Verify(x => x.CreateKeyAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<AccessLevel>(), It.IsAny<string[]>(), It.IsAny<string[]>(),
-            It.IsAny<DateTime?>(), It.IsAny<IReadOnlyList<Tag>>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+            It.IsAny<DateTime?>(), It.IsAny<IReadOnlyList<Tag>>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 }

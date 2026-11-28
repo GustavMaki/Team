@@ -44,9 +44,16 @@ public class ApiKeyLifecycleDecorator : IApiKeyAdministrationService
 
     // Create / recycle — forward the private token
 
-    public async Task<IApiKey> CreateKeyAsync(string teamKey, string name, AccessLevel accessLevel, string[] roles = null, string[] scopeOverrides = null, DateTime? expiryDate = null, IReadOnlyList<Tag> tags = null, string createdBy = null, string ownerMemberKey = null)
+    // Each overload forwards to the same overload, so a store that implements only the older one is called as it always was.
+    public Task<IApiKey> CreateKeyAsync(string teamKey, string name, AccessLevel accessLevel, string[] roles = null, string[] scopeOverrides = null, DateTime? expiryDate = null, IReadOnlyList<Tag> tags = null, string createdBy = null, string ownerMemberKey = null)
+        => NotifyCreatedAsync(_inner.CreateKeyAsync(teamKey, name, accessLevel, roles, scopeOverrides, expiryDate, tags, createdBy, ownerMemberKey));
+
+    public Task<IApiKey> CreateKeyAsync(string teamKey, string name, AccessLevel accessLevel, string[] roles, string[] scopeOverrides, DateTime? expiryDate, IReadOnlyList<Tag> tags, string createdBy, string ownerMemberKey, string createdByMemberKey)
+        => NotifyCreatedAsync(_inner.CreateKeyAsync(teamKey, name, accessLevel, roles, scopeOverrides, expiryDate, tags, createdBy, ownerMemberKey, createdByMemberKey));
+
+    private async Task<IApiKey> NotifyCreatedAsync(Task<IApiKey> create)
     {
-        var result = await _inner.CreateKeyAsync(teamKey, name, accessLevel, roles, scopeOverrides, expiryDate, tags, createdBy, ownerMemberKey);
+        var result = await create;
         await NotifyAsync(ApiKeyLifecycleReason.Created, result);
         return result;
     }

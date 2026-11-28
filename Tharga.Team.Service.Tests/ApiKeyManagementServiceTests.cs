@@ -15,7 +15,7 @@ public class ApiKeyManagementServiceTests
 
         await sut.CreateKeyAsync("team-1", "My Key", AccessLevel.Custom, tags: tags);
 
-        await inner.Received(1).CreateKeyAsync("team-1", "My Key", AccessLevel.Custom, null, null, null, tags, null);
+        await inner.Received(1).CreateKeyAsync("team-1", "My Key", AccessLevel.Custom, null, null, null, tags, null, null, null);
     }
 
     [Fact]
@@ -31,6 +31,6 @@ public class ApiKeyManagementServiceTests
 
         await sut.CreateKeyAsync("team-1", "My Key", AccessLevel.User);
 
-        await inner.Received(1).CreateKeyAsync("team-1", "My Key", AccessLevel.User, null, null, null, null, "alice@example.com");
+        await inner.Received(1).CreateKeyAsync("team-1", "My Key", AccessLevel.User, null, null, null, null, "alice@example.com", null, null);
     }
 }

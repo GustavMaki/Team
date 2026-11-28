@@ -46,6 +46,18 @@ public static class TeamClaimTypes
     public const string ApiKeyOwner = "ApiKeyOwner";
 
     /// <summary>
+    /// Claim type carrying the member key of the person who created the team API key a principal was authenticated by
+    /// (<c>IApiKey.CreatedByMemberKey</c>). Use it to name the person behind what a shared key does. A personal key carries it too, with the same
+    /// value as <see cref="ApiKeyOwner"/>. Absent when no member created the key.
+    /// </summary>
+    /// <remarks>
+    /// <b>Who created the key, not who stands behind it now.</b> It is set whether or not the creator is still in the team: a shared key keeps working
+    /// after they leave, and checking would cost a member lookup on every call of every shared key. A host that must know checks the membership itself.
+    /// Like <see cref="ApiKeyOwner"/>, deliberately not <see cref="MemberKey"/>, since the key is not the creator's session.
+    /// </remarks>
+    public const string ApiKeyCreator = "ApiKeyCreator";
+
+    /// <summary>
     /// Claim type for scopes granted by the caller's access level, roles or overrides <b>on the selected
     /// team</b>. Multiple scope claims may be present.
     /// </summary>

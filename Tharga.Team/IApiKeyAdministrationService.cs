@@ -14,6 +14,17 @@ public interface IApiKeyAdministrationService
     /// <summary>Creates a new API key with the specified settings (advanced mode). <paramref name="tags"/> are system-set key-value tags, settable only here (not from the UI) and immutable thereafter. <paramref name="createdBy"/> records who created the key; <c>null</c> for keys created without a user context (e.g. auto-generated), surfaced as "System" in the UI. <paramref name="ownerMemberKey"/> makes the key owner-scoped ("private") — bound to that team member and hidden from / immutable by other members; <c>null</c> = a normal team-wide key.</summary>
     Task<IApiKey> CreateKeyAsync(string teamKey, string name, AccessLevel accessLevel, string[] roles = null, string[] scopeOverrides = null, DateTime? expiryDate = null, IReadOnlyList<Tag> tags = null, string createdBy = null, string ownerMemberKey = null);
 
+    /// <summary>
+    /// Creates a new API key as the other overload does, and records the member who created it in <see cref="IApiKey.CreatedByMemberKey"/>
+    /// (<paramref name="createdByMemberKey"/>; null when no member did).
+    /// </summary>
+    /// <remarks>
+    /// A default member, so a store written before it still compiles: the default calls the other overload and records no creator. A store that keeps
+    /// the creator implements this one, and a decorator forwards it. <c>ApiKeyManagementService</c> always calls this one.
+    /// </remarks>
+    Task<IApiKey> CreateKeyAsync(string teamKey, string name, AccessLevel accessLevel, string[] roles, string[] scopeOverrides, DateTime? expiryDate, IReadOnlyList<Tag> tags, string createdBy, string ownerMemberKey, string createdByMemberKey)
+        => CreateKeyAsync(teamKey, name, accessLevel, roles, scopeOverrides, expiryDate, tags, createdBy, ownerMemberKey);
+
     /// <summary>Generates a new API key value for an existing key entry. Returns the entity with the raw key visible once.</summary>
     Task<IApiKey> RefreshKeyAsync(string teamKey, string key);
 

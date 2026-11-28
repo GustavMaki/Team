@@ -77,7 +77,8 @@ public class ApiKeyManagementService : IApiKeyManagementService
                 ?? throw new InvalidOperationException("Cannot create an owner-scoped API key: the caller has no team-member context.");
         }
 
-        return await _inner.CreateKeyAsync(teamKey, name, accessLevel, roles, scopeOverrides, expiryDate, tags, IdentityOf(callerPrincipal), ownerMemberKey);
+        // The creator as a member as well as by name, so a host can name the person behind a shared key (Tharga/Team#578). None for a caller with no member context.
+        return await _inner.CreateKeyAsync(teamKey, name, accessLevel, roles, scopeOverrides, expiryDate, tags, IdentityOf(callerPrincipal), ownerMemberKey, MemberKeyOf(callerPrincipal));
     }
 
     public async Task<IApiKey> RefreshKeyAsync(string teamKey, string key)

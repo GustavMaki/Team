@@ -30,7 +30,7 @@ public class ApiKeyOwnershipTests
         => sut.CreateKeyAsync(Team, "k", AccessLevel.User, ownerScoped: ownerScoped);
 
     private static Task ReceivedCreate(IApiKeyAdministrationService inner, string ownerMemberKey)
-        => inner.Received(1).CreateKeyAsync(Team, "k", AccessLevel.User, Arg.Any<string[]>(), Arg.Any<string[]>(), Arg.Any<DateTime?>(), Arg.Any<IReadOnlyList<Tag>>(), Arg.Any<string>(), ownerMemberKey);
+        => inner.Received(1).CreateKeyAsync(Team, "k", AccessLevel.User, Arg.Any<string[]>(), Arg.Any<string[]>(), Arg.Any<DateTime?>(), Arg.Any<IReadOnlyList<Tag>>(), Arg.Any<string>(), Arg.Is(ownerMemberKey), Arg.Any<string>());
 
     [Fact]
     public void BothKinds_AreAllowedByDefault()
@@ -60,7 +60,7 @@ public class ApiKeyOwnershipTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => CreateAsync(sut, ownerScoped: true));
 
-        await inner.DidNotReceiveWithAnyArgs().CreateKeyAsync(default, default, default);
+        await inner.DidNotReceiveWithAnyArgs().CreateKeyAsync(default, default, default, default, default, default, default, default, default, default);
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public class ApiKeyOwnershipTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => CreateAsync(sut, ownerScoped: false));
 
-        await inner.DidNotReceiveWithAnyArgs().CreateKeyAsync(default, default, default);
+        await inner.DidNotReceiveWithAnyArgs().CreateKeyAsync(default, default, default, default, default, default, default, default, default, default);
     }
 
     [Fact]
