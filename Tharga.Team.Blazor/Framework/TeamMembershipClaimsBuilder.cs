@@ -44,7 +44,8 @@ internal sealed class TeamMembershipClaimsBuilder
     /// Whether resolving the caller counts as them being active. True for a request; false for the periodic
     /// revalidation, which runs for an idle tab too.
     /// </param>
-    public async Task<IReadOnlyList<Claim>> BuildAsync(ClaimsPrincipal principal, string teamKey, bool recordActivity = true)
+    /// <param name="cancellationToken">Cancels the entry guard's check.</param>
+    public async Task<IReadOnlyList<Claim>> BuildAsync(ClaimsPrincipal principal, string teamKey, bool recordActivity = true, CancellationToken cancellationToken = default)
     {
         var claims = new List<Claim>();
         if (string.IsNullOrEmpty(teamKey))
@@ -68,7 +69,7 @@ internal sealed class TeamMembershipClaimsBuilder
         // The host's rule for who may work in this team now, asked only of someone who is allowed in at all. Enforced here, where the claims are built, so
         // the HTTP request, the circuit's revalidation and a team switch all agree, and a team picked by setting the cookie by hand is refused as well: a
         // refused team is not issued, so the caller has no team selected rather than one they may not use. With no guard registered this is skipped.
-        if (_entry is { Active: true } && !(await _entry.EvaluateAsync(principal, user?.Key, teamKey)).Allowed)
+        if (_entry is { Active: true } && !(await _entry.EvaluateAsync(principal, user?.Key, teamKey, cancellationToken)).Allowed)
             return claims;
 
         claims.Add(new Claim(TeamClaimTypes.TeamKey, teamKey));

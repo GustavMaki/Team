@@ -311,6 +311,9 @@ public static class ThargaBlazorRegistration
             services.TryAddScoped<TeamMembershipClaimsBuilder>();
             services.AddTransient<IClaimsTransformation, TeamServerClaimsTransformation>();
 
+            // A caller's scope in a team other than the selected one, decided by the same builder (Tharga/Team#567).
+            services.TryAddScoped<ITeamGrantService, TeamGrantService>();
+
             // Make scope/access-level proxies resolve the caller from the circuit too (not just HttpContext),
             // so [RequireScope]/[RequireAccessLevel] enforce in interactive Blazor Server as well as on the API.
             services.Replace(ServiceDescriptor.Scoped<ITeamPrincipalAccessor, BlazorTeamPrincipalAccessor>());
