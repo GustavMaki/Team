@@ -1,7 +1,10 @@
 ﻿using System.Text.RegularExpressions;
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Tharga.MongoDB;
+using Tharga.MongoDB.Disk;
 
 namespace Tharga.Team.MongoDB;
 
@@ -14,11 +17,16 @@ internal class UserRepository<TUserEntity> : IUserRepository<TUserEntity>
     private static readonly bool _entityDeclaresDirectoryId = typeof(TUserEntity).GetProperty(nameof(IUser.DirectoryId)) != null;
     private static readonly bool _entityDeclaresIcon = typeof(TUserEntity).GetProperty(nameof(IUser.Icon)) != null;
 
-    private readonly IUserRepositoryCollection<TUserEntity> _collection;
+    // Identities already reported as duplicated, so the error is logged once per process, not on every page.
+    private static readonly ConcurrentDictionary<string, byte> _duplicatesReported = new();
 
-    public UserRepository(IUserRepositoryCollection<TUserEntity> collection)
+    private readonly IUserRepositoryCollection<TUserEntity> _collection;
+    private readonly ILogger<UserRepository<TUserEntity>> _logger;
+
+    public UserRepository(IUserRepositoryCollection<TUserEntity> collection, ILogger<UserRepository<TUserEntity>> logger = null)
     {
         _collection = collection;
+        _logger = logger;
     }
 
     public virtual IAsyncEnumerable<TUserEntity> GetAsync()
@@ -26,9 +34,31 @@ internal class UserRepository<TUserEntity> : IUserRepository<TUserEntity>
         return _collection.GetAsync();
     }
 
-    public virtual Task<TUserEntity> GetAsync(string identity)
+    /// <summary>
+    /// The user with the identity, or null. Should the collection hold several, which the unique <c>Identity</c> index
+    /// rules out once it exists, the oldest is returned and an error is logged, instead of failing every page for that
+    /// person (Tharga/Team#587).
+    /// </summary>
+    public virtual async Task<TUserEntity> GetAsync(string identity)
     {
-        return _collection.GetOneAsync(x => x.Identity == identity);
+        var users = await _collection.GetAsync(x => x.Identity == identity).ToArrayAsync();
+        if (users.Length <= 1) return users.FirstOrDefault();
+
+        var oldest = users.MinBy(x => x.Id);
+        ReportDuplicates(identity, users.Length, oldest);
+
+        return oldest;
+    }
+
+    private void ReportDuplicates(string identity, int count, TUserEntity kept)
+    {
+        var collectionName = (_collection as DiskRepositoryCollectionBase<TUserEntity>)?.CollectionName ?? "user";
+        if (!_duplicatesReported.TryAdd($"{collectionName}\n{identity}", 0)) return;
+
+        _logger?.LogError(
+            "The {Collection} collection holds {Count} users with the identity {Identity}. Sign-in uses the oldest, {UserKey}. "
+            + "Remove the others: until then the unique Identity index cannot be created, and another person's first sign-in can be duplicated too (Tharga/Team#587).",
+            collectionName, count, identity, kept.Key);
     }
 
     public virtual Task<TUserEntity> GetByKeyAsync(string userKey)

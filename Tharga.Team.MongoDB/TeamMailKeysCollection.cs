@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using Tharga.MongoDB;
+using Tharga.MongoDB.Configuration;
 using Tharga.MongoDB.Disk;
 
 namespace Tharga.Team.MongoDB;
@@ -19,6 +20,9 @@ public class TeamMailKeysCollection : DiskRepositoryCollectionBase<TeamMailKeysE
     }
 
     public override string CollectionName => _collectionName;
+
+    /// <summary>Created on first access, so its unique index exists before anything writes to it (Tharga/Team#587).</summary>
+    public override CreateStrategy CreateCollectionStrategy => CreateStrategy.CreateOnGet;
 
     /// <remarks>
     /// The key index is unique across documents, so no key is ever held by two teams, retired keys included —

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
 using Tharga.MongoDB;
+using Tharga.MongoDB.Configuration;
 using Tharga.MongoDB.Disk;
 
 namespace Tharga.Team.Service;
@@ -13,6 +14,9 @@ internal class ApiKeyRepositoryCollection : DiskRepositoryCollectionBase<ApiKeyE
     }
 
     public override string CollectionName => "ApiKey";
+
+    /// <summary>Created on first access, so its unique index exists before anything writes to it (Tharga/Team#587).</summary>
+    public override CreateStrategy CreateCollectionStrategy => CreateStrategy.CreateOnGet;
 
     public override IEnumerable<CreateIndexModel<ApiKeyEntity>> Indices =>
     [

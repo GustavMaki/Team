@@ -104,6 +104,10 @@ public static class ThargaTeamRegistration
             services.AddTransient(userRepositoryInterfaceType, userRepositoryImplementationType);
             services.AddTransient(userRepositoryCollectionInterfaceType, userRepositoryCollectionImplementationType);
             services.TrackMongoCollection(userRepositoryCollectionInterfaceType, userRepositoryCollectionImplementationType);
+
+            // Opens the user collection at startup, so its unique Identity index exists before the first sign-in, and
+            // reports that index when it could not be created (Tharga/Team#587).
+            services.AddSingleton(typeof(IHostedService), typeof(UserCollectionCheck<>).MakeGenericType(userEntityType));
         }
 
         if (o._teamEntity != null && o._teamMemberModel != null)

@@ -119,6 +119,11 @@ builder.Services.AddThargaTeamRepository(o =>
 });
 ```
 
+The collection is created on first access together with its indexes (`CreateStrategy.CreateOnGet`), so the unique
+`Identity` index exists before the first sign-in writes, and a subclass inherits that: keep it if you override
+`CreateCollectionStrategy`. Should the collection still hold several users with one identity, sign-in uses the oldest and
+logs an error, and the startup check logs one when the `Identity` index could not be created. Remove the extra rows.
+
 ## How enums are stored
 
 Every enum this package persists is stored **by name**, not by ordinal — `"Viewer"` rather than `3`. The

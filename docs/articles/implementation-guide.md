@@ -904,6 +904,23 @@ only the base, since a record otherwise re-synthesizes `ToString()` in every dec
 
 > **Note:** `AddThargaTeamBlazor()` internally calls `AddThargaBlazor()`, so `BreadCrumbService` and `BlazoredLocalStorage` are registered automatically.
 
+### One user per identity
+
+The user collection has a unique `Identity` index. A person's first sign-in has several components resolve the user
+at once; each one that finds no user adds one, and the index lets only one of them in, so the others read the winner back.
+
+- **Created on first access.** Every collection Team stores with a unique index (users, teams, sessions, keys and the
+  rest) is created on first access together with its indexes (`CreateStrategy.CreateOnGet`), whatever creation strategy
+  is configured for the database. On a fresh database the index therefore exists before anything writes, and the user
+  collection is also opened at startup, before the first sign-in. Earlier versions could get duplicate users at a fresh
+  database's first concurrent sign-in: Tharga.MongoDB creates the indexes of a collection that does not exist yet only on
+  its first write, and lets concurrent writes past before the index exists ([Tharga/MongoDB#207](https://github.com/Tharga/MongoDB/issues/207)).
+- **Duplicates still sign in.** Should the collection hold several users with one identity, sign-in uses the oldest and
+  logs an error naming the collection, the identity and the key it kept, once per process. Remove the others: until then
+  the unique index cannot be created, so another person's first sign-in can be duplicated too.
+- **A failed index is an error at startup.** When the index could not be created, the startup check logs
+  `The unique Identity index on the User collection could not be created`, with the reason.
+
 ### Members with no access level
 
 **Since 4.0 a member with no access level has no access to their team.** `ITeamMember.AccessLevel` is
