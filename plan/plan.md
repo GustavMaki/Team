@@ -30,10 +30,13 @@ Branch: `fix/duplicate-user-identity` (from master `b26e688e`).
       in both test projects, since `Tharga.Team.MongoDB.Tests` does not reference the service assembly; the MongoDB one
       also checks a host's subclass of the user collection. Removing the override from the user and API key collections
       fails both, as it should.
-- [~] 3. `UserRepository.GetAsync(identity)`: none, one, several (oldest, one error per identity). Tests on the
+- [x] 3. `UserRepository.GetAsync(identity)`: none, one, several (oldest, one error per identity). Tests on the
       repository, and `GetUserAsync` with duplicates returning the oldest instead of throwing. The race tests stay
       green.
-- [ ] 4. Startup check for the user collection: touches it, logs a failed `Identity` index, guards everything.
+      Done: reads every row with the identity; several give the lowest `_id`. The error names the collection (from
+      the concrete collection, else "user"), the count, the identity and the key kept, once per process per identity.
+      The repository takes an optional logger. `UserRepositoryDuplicateIdentityTests`, 7 tests; MongoDB tests 661/661.
+- [~] 4. Startup check for the user collection: touches it, logs a failed `Identity` index, guards everything.
       Registered only with the user repository. Tests in the style of `SupportCollectionWarmUpTests`.
 - [ ] 5. Docs (`docs:` commit): implementation guide, the user repository section (collection created on first
       access, duplicates and the error to look for); README if it covers the user collection.
