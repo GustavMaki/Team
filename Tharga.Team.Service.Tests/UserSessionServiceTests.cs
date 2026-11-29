@@ -153,6 +153,7 @@ public class UserSessionServiceTests
         Assert.Equal(UserKey, stored.UserKey);
         Assert.Equal("subject-1", stored.Subject);
         Assert.Equal(authTime.UtcDateTime, stored.SignedInAt);
+        Assert.Equal(Now.UtcDateTime, stored.StartedAt);
         Assert.Equal("entra", stored.IdentityProvider);
         Assert.Equal(["mfa", "pwd"], stored.AuthenticationMethods.Order());
         Assert.Equal(SessionOrigin.Host, stored.Origin);
@@ -170,7 +171,46 @@ public class UserSessionServiceTests
 
         await Sut().StartAsync(Principal());
 
-        Assert.Equal(Now.UtcDateTime, stored.SignedInAt);
+        Assert.Equal((Now.UtcDateTime, Now.UtcDateTime), (stored.SignedInAt, stored.StartedAt));
+    }
+
+    /// <summary>
+    /// A sign-in the identity provider answers from its own single sign-on carries the hour-old <c>auth_time</c>; the session still starts now, so it is the
+    /// newest (Tharga/Team#571).
+    /// </summary>
+    [Theory]
+    [InlineData(SessionOrigin.SignIn)]
+    [InlineData(SessionOrigin.Host)]
+    public async Task ASessionStartsNow_ThoughTheProviderLastSawThePersonAnHourAgo(SessionOrigin origin)
+    {
+        UserSession stored = null;
+        await _store.StartAsync(Arg.Do<UserSession>(x => stored = x), Arg.Any<CancellationToken>());
+        var authTime = Now.AddHours(-1);
+
+        await Sut().StartAsync(Principal(new Claim("auth_time", authTime.ToUnixTimeSeconds().ToString())), origin);
+
+        Assert.Equal((authTime.UtcDateTime, Now.UtcDateTime), (stored.SignedInAt, stored.StartedAt));
+    }
+
+    [Fact]
+    public async Task AnAdoptedSession_StartsNow_AndSignedInWhenTheCookieWasIssued()
+    {
+        UserSession stored = null;
+        await _store.StartAsync(Arg.Do<UserSession>(x => stored = x), Arg.Any<CancellationToken>());
+        var issued = Now.AddDays(-2);
+
+        await Sut().AdoptAsync(Principal(), issued);
+
+        Assert.Equal((issued.UtcDateTime, Now.UtcDateTime), (stored.SignedInAt, stored.StartedAt));
+    }
+
+    /// <summary>A max age asks how long since the person proved who they are, so a session started a minute ago is still over it when the proof is older.</summary>
+    [Fact]
+    public void AMaxAge_CountsFromTheSignIn_NotFromWhenTheSessionStarted()
+    {
+        var session = new UserSession { SessionId = "s1", UserKey = UserKey, SignedInAt = Now.UtcDateTime.AddHours(-9), StartedAt = Now.UtcDateTime.AddMinutes(-1), Origin = SessionOrigin.SignIn, LastActivityAt = Now.UtcDateTime };
+
+        Assert.Equal(SessionEndReason.MaxAge, UserSessionService.Exceeded(session, new SessionLimits { MaxAge = TimeSpan.FromHours(8) }, Now.UtcDateTime));
     }
 
     [Fact]

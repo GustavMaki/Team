@@ -1394,7 +1394,7 @@ public sealed class StrictTeams(ITeamPolicies policies) : ISessionPolicy
         {
             MaxAge = TimeSpan.FromHours(8),          // from the sign-in, however active
             IdleTimeout = TimeSpan.FromMinutes(15),  // from the last activity
-            SingleSession = true                     // one session per person in this team; the newest sign-in wins
+            SingleSession = true                     // one session per person in this team; the one started last wins
         };
     }
 }
@@ -1419,9 +1419,11 @@ builder.Services.AddScoped<ISessionPolicy, StrictTeams>();
   `SessionWatch` decides nothing itself: the circuit reads the store and says what to show. **A host without `LoginDisplay` places `<SessionWatch />` once in its layout**, in an interactive
   render mode (`InteractiveServer`): it needs the live circuit, and in a statically rendered page it does nothing. It renders nothing and loads nothing
   while sessions are not active, and only the first one on a circuit asks, so a second renders nothing until the first goes.
-- **One session per team, newest sign-in wins.** When `SingleSession` is set and a session enters the team, the person's older sessions there are ended
-  (`newersignin`); a session switching into a team where a newer one already is ends itself instead. Each end is conditional in the store, so two instances
-  racing converge on the newest sign-in.
+- **One session per team, the one started last wins.** When `SingleSession` is set and a session enters the team, the person's older sessions there are
+  ended (`newersignin`); a session switching into a team where a newer one already is ends itself instead. Each end is conditional in the store, so two
+  instances racing converge on the newest session. **Newer means started later** (`UserSession.StartedAt`), not signed in later: a sign-in the identity
+  provider answers from its own single sign-on carries the earlier `auth_time`, and its session is still the newest. A max age still counts from `auth_time`.
+  Sessions stored before 4.11 have no start time and count from their sign-in, as they did.
 - **Cookies from before an upgrade are adopted, never signed out**: the first request with no session claim gets a session (origin `Adopted`) and a renewed
   cookie. **Its age counts from the original sign-in** (`auth_time`, else when the cookie was issued), so turning a max age on can end older cookies at
   once. That is what a max age means; plan the release accordingly, or turn adoption off.

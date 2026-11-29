@@ -20,7 +20,18 @@ public sealed record UserSession
     public string Subject { get; init; }
 
     /// <summary>When the person signed in (<c>auth_time</c>), in UTC. A max age counts from here, also for an adopted session.</summary>
+    /// <remarks>
+    /// This is when the identity provider last made the person prove who they are, not when this session began: a sign-in the provider answers from its own
+    /// single sign-on carries the earlier time. Which session is newest is <see cref="StartedAt"/>'s question.
+    /// </remarks>
     public required DateTime SignedInAt { get; init; }
+
+    /// <summary>
+    /// When the library started the session, in UTC. Of a person's sessions in a team, the one started last is the newest, and the one
+    /// <see cref="SessionLimits.SingleSession"/> keeps (Tharga/Team#571).
+    /// </summary>
+    /// <remarks>Not required, so a session a host's own store builds still compiles. A store with no start time for a session gives its <see cref="SignedInAt"/>.</remarks>
+    public DateTime StartedAt { get; init; }
 
     /// <summary>The identity provider the sign-in went through (<c>idp</c>), when it said.</summary>
     public string IdentityProvider { get; init; }
@@ -69,7 +80,7 @@ public enum SessionEndReason
     /// <summary>It was not used for longer than the host's <see cref="SessionLimits.IdleTimeout"/>.</summary>
     Idle,
 
-    /// <summary>The team allows one session per person, and a newer sign-in of theirs entered it.</summary>
+    /// <summary>The team allows one session per person, and one of theirs started later entered it.</summary>
     NewerSignIn,
 
     /// <summary>The person ended it from another of their sessions.</summary>

@@ -24,13 +24,14 @@ public class UserSessionStoreTests
 
     private MongoUserSessionStore NewInstance() => new(_database.Collection);
 
-    private static UserSession Session(string id, string user = "user-1", DateTime? signedInAt = null, string team = null, DateTime? lastActivity = null)
+    private static UserSession Session(string id, string user = "user-1", DateTime? signedInAt = null, string team = null, DateTime? lastActivity = null, DateTime? startedAt = null)
         => new()
         {
             SessionId = id,
             UserKey = user,
             Subject = $"subject-{user}",
             SignedInAt = signedInAt ?? T0,
+            StartedAt = startedAt ?? signedInAt ?? T0,
             IdentityProvider = "entra",
             AuthenticationMethods = ["pwd", "mfa"],
             Origin = SessionOrigin.SignIn,
@@ -44,7 +45,7 @@ public class UserSessionStoreTests
     public async Task ASessionThatWasStarted_IsReadBack_AsItWas()
     {
         var store = NewInstance();
-        var session = Session("s1", team: "acme");
+        var session = Session("s1", team: "acme", startedAt: T0.AddMinutes(2));
 
         await store.StartAsync(session);
         var read = await NewInstance().GetAsync("s1");
@@ -54,6 +55,7 @@ public class UserSessionStoreTests
         Assert.Equal(session.UserKey, read.UserKey);
         Assert.Equal(session.Subject, read.Subject);
         Assert.Equal(session.SignedInAt, read.SignedInAt);
+        Assert.Equal(T0.AddMinutes(2), read.StartedAt);
         Assert.Equal(session.IdentityProvider, read.IdentityProvider);
         Assert.Equal(session.AuthenticationMethods, read.AuthenticationMethods);
         Assert.Equal(SessionOrigin.SignIn, read.Origin);
@@ -289,11 +291,11 @@ public class UserSessionStoreTests
     // ---- entering a team exclusively
 
     [Fact]
-    public async Task TheNewerSignIn_EndsTheOlder_InThatTeam_AndTakesTheTeam()
+    public async Task TheNewerSession_EndsTheOlder_InThatTeam_AndTakesTheTeam()
     {
         var store = NewInstance();
-        await store.StartAsync(Session("older", signedInAt: T0, team: "acme"));
-        await store.StartAsync(Session("newer", signedInAt: T0.AddHours(1)));
+        await store.StartAsync(Session("older", startedAt: T0, team: "acme"));
+        await store.StartAsync(Session("newer", startedAt: T0.AddHours(1)));
 
         var entry = await store.EnterTeamExclusiveAsync("newer", "acme", T0.AddHours(2));
 
@@ -306,13 +308,13 @@ public class UserSessionStoreTests
         Assert.Equal("acme", newer.ActiveTeamKey);
     }
 
-    /// <summary>Newest sign-in wins: switching into a team where a newer session already is ends the switching session, not the one that was there.</summary>
+    /// <summary>The newest session wins: switching into a team where a newer one already is ends the switching session, not the one that was there.</summary>
     [Fact]
     public async Task EnteringATeam_WhereANewerSessionAlreadyIs_EndsTheCallerInstead()
     {
         var store = NewInstance();
-        await store.StartAsync(Session("older", signedInAt: T0));
-        await store.StartAsync(Session("newer", signedInAt: T0.AddHours(1), team: "acme"));
+        await store.StartAsync(Session("older", startedAt: T0));
+        await store.StartAsync(Session("newer", startedAt: T0.AddHours(1), team: "acme"));
 
         var entry = await store.EnterTeamExclusiveAsync("older", "acme", T0.AddHours(2));
 
@@ -327,9 +329,9 @@ public class UserSessionStoreTests
     public async Task OnlyTheSameTeam_IsAffected()
     {
         var store = NewInstance();
-        await store.StartAsync(Session("elsewhere", signedInAt: T0, team: "globex"));
-        await store.StartAsync(Session("noTeam", signedInAt: T0));
-        await store.StartAsync(Session("newer", signedInAt: T0.AddHours(1)));
+        await store.StartAsync(Session("elsewhere", startedAt: T0, team: "globex"));
+        await store.StartAsync(Session("noTeam", startedAt: T0));
+        await store.StartAsync(Session("newer", startedAt: T0.AddHours(1)));
 
         var entry = await store.EnterTeamExclusiveAsync("newer", "acme", T0.AddHours(2));
 
@@ -342,8 +344,8 @@ public class UserSessionStoreTests
     public async Task OnlyTheSameUser_IsAffected()
     {
         var store = NewInstance();
-        await store.StartAsync(Session("theirs", user: "user-2", signedInAt: T0, team: "acme"));
-        await store.StartAsync(Session("mine", user: "user-1", signedInAt: T0.AddHours(1)));
+        await store.StartAsync(Session("theirs", user: "user-2", startedAt: T0, team: "acme"));
+        await store.StartAsync(Session("mine", user: "user-1", startedAt: T0.AddHours(1)));
 
         var entry = await store.EnterTeamExclusiveAsync("mine", "acme", T0.AddHours(2));
 
@@ -356,11 +358,11 @@ public class UserSessionStoreTests
     public async Task ASessionThatAlreadyEnded_IsNotEndedAgain_AndDoesNotCountAsNewer()
     {
         var store = NewInstance();
-        await store.StartAsync(Session("gone", signedInAt: T0, team: "acme"));
+        await store.StartAsync(Session("gone", startedAt: T0, team: "acme"));
         await store.EndAsync("gone", SessionEndReason.SignedOut, T0.AddMinutes(1));
-        await store.StartAsync(Session("endedNewer", signedInAt: T0.AddHours(3), team: "acme"));
+        await store.StartAsync(Session("endedNewer", startedAt: T0.AddHours(3), team: "acme"));
         await store.EndAsync("endedNewer", SessionEndReason.SignedOut, T0.AddHours(3));
-        await store.StartAsync(Session("mine", signedInAt: T0.AddHours(1)));
+        await store.StartAsync(Session("mine", startedAt: T0.AddHours(1)));
 
         var entry = await store.EnterTeamExclusiveAsync("mine", "acme", T0.AddHours(4));
 
@@ -374,8 +376,8 @@ public class UserSessionStoreTests
     public async Task EnteringTheSameTeamAgain_EndsNothingMore()
     {
         var store = NewInstance();
-        await store.StartAsync(Session("older", signedInAt: T0, team: "acme"));
-        await store.StartAsync(Session("newer", signedInAt: T0.AddHours(1)));
+        await store.StartAsync(Session("older", startedAt: T0, team: "acme"));
+        await store.StartAsync(Session("newer", startedAt: T0.AddHours(1)));
         await store.EnterTeamExclusiveAsync("newer", "acme", T0.AddHours(2));
 
         var again = await store.EnterTeamExclusiveAsync("newer", "acme", T0.AddHours(3));
@@ -388,9 +390,9 @@ public class UserSessionStoreTests
     public async Task EveryOlderSession_InTheTeam_IsEnded()
     {
         var store = NewInstance();
-        await store.StartAsync(Session("a", signedInAt: T0, team: "acme"));
-        await store.StartAsync(Session("b", signedInAt: T0.AddMinutes(30), team: "acme"));
-        await store.StartAsync(Session("c", signedInAt: T0.AddHours(1)));
+        await store.StartAsync(Session("a", startedAt: T0, team: "acme"));
+        await store.StartAsync(Session("b", startedAt: T0.AddMinutes(30), team: "acme"));
+        await store.StartAsync(Session("c", startedAt: T0.AddHours(1)));
 
         var entry = await store.EnterTeamExclusiveAsync("c", "acme", T0.AddHours(2));
 
@@ -399,15 +401,15 @@ public class UserSessionStoreTests
 
     /// <summary>Both sessions enter on different instances at the same moment: whatever the interleaving, the newer one is the only one left, and the older is ended once.</summary>
     [Fact]
-    public async Task TwoInstancesEnteringTheSameTeamAtOnce_ConvergeOnTheNewestSignIn()
+    public async Task TwoInstancesEnteringTheSameTeamAtOnce_ConvergeOnTheNewestSession()
     {
         for (var round = 0; round < 25; round++)
         {
             var older = $"older-{round}";
             var newer = $"newer-{round}";
             var seed = NewInstance();
-            await seed.StartAsync(Session(older, signedInAt: T0));
-            await seed.StartAsync(Session(newer, signedInAt: T0.AddHours(1)));
+            await seed.StartAsync(Session(older, startedAt: T0));
+            await seed.StartAsync(Session(newer, startedAt: T0.AddHours(1)));
             var first = NewInstance();
             var second = NewInstance();
 
@@ -422,6 +424,96 @@ public class UserSessionStoreTests
             Assert.True(entries.Count(x => x.CallerEnded || x.Superseded.Length > 0) >= 1);
             Assert.True(entries.Sum(x => x.Superseded.Length + (x.CallerEnded ? 1 : 0)) <= 2);
         }
+    }
+
+    /// <summary>
+    /// The issue's case: the laptop signed in at 09:00; at 10:00 the phone signs in again through the provider's single sign-on, which still says 08:00.
+    /// The phone's session is the newer one and keeps the team (Tharga/Team#571).
+    /// </summary>
+    [Fact]
+    public async Task TheSessionStartedLast_Wins_ThoughTheProviderSaysItsPersonSignedInEarlier()
+    {
+        var store = NewInstance();
+        await store.StartAsync(Session("laptop", signedInAt: T0.AddHours(1), startedAt: T0.AddHours(1), team: "acme"));
+        await store.StartAsync(Session("phone", signedInAt: T0, startedAt: T0.AddHours(2)));
+
+        var entry = await store.EnterTeamExclusiveAsync("phone", "acme", T0.AddHours(2));
+
+        Assert.False(entry.CallerEnded);
+        Assert.Equal(["laptop"], entry.Superseded.Select(x => x.SessionId));
+        Assert.Null((await store.GetAsync("phone")).EndedAt);
+    }
+
+    [Fact]
+    public async Task ASessionStartedEarlier_LosesTheTeam_ThoughItsSignInIsNewer()
+    {
+        var store = NewInstance();
+        await store.StartAsync(Session("earlier", signedInAt: T0.AddHours(1), startedAt: T0.AddHours(1)));
+        await store.StartAsync(Session("later", signedInAt: T0, startedAt: T0.AddHours(2), team: "acme"));
+
+        var entry = await store.EnterTeamExclusiveAsync("earlier", "acme", T0.AddHours(3));
+
+        Assert.True(entry.CallerEnded);
+        Assert.Null((await store.GetAsync("later")).EndedAt);
+    }
+
+    [Fact]
+    public async Task OnATie_TheSessionEnteringWins()
+    {
+        var store = NewInstance();
+        await store.StartAsync(Session("there", startedAt: T0, team: "acme"));
+        await store.StartAsync(Session("entering", startedAt: T0));
+
+        var entry = await store.EnterTeamExclusiveAsync("entering", "acme", T0.AddHours(1));
+
+        Assert.False(entry.CallerEnded);
+        Assert.Equal(["there"], entry.Superseded.Select(x => x.SessionId));
+    }
+
+    /// <summary>A session stored before start times were kept counts as started at its sign-in, never later than it began, so a session started since beats it.</summary>
+    [Fact]
+    public async Task ASessionStoredBeforeTheUpgrade_CountsFromItsSignIn_AndANewSessionBeatsIt()
+    {
+        var store = NewInstance();
+        _database.Seed(MongoUserSessionStore.ToEntity(Session("old", signedInAt: T0, team: "acme")) with { StartedAt = null });
+        await store.StartAsync(Session("new", signedInAt: T0.AddHours(-1), startedAt: T0.AddHours(1)));
+
+        var entry = await store.EnterTeamExclusiveAsync("new", "acme", T0.AddHours(2));
+
+        Assert.Equal(["old"], entry.Superseded.Select(x => x.SessionId));
+    }
+
+    [Fact]
+    public async Task TwoSessionsStoredBeforeTheUpgrade_CompareByTheirSignIn_AsBefore()
+    {
+        var store = NewInstance();
+        _database.Seed(MongoUserSessionStore.ToEntity(Session("older", signedInAt: T0, team: "acme")) with { StartedAt = null });
+        _database.Seed(MongoUserSessionStore.ToEntity(Session("newer", signedInAt: T0.AddHours(1))) with { StartedAt = null });
+
+        var entry = await store.EnterTeamExclusiveAsync("newer", "acme", T0.AddHours(2));
+
+        Assert.Equal(["older"], entry.Superseded.Select(x => x.SessionId));
+    }
+
+    [Fact]
+    public async Task ASessionStoredBeforeTheUpgrade_ReadsAsStartedAtItsSignIn()
+    {
+        _database.Seed(MongoUserSessionStore.ToEntity(Session("old", signedInAt: T0.AddMinutes(-30))) with { StartedAt = null });
+
+        var read = await NewInstance().GetAsync("old");
+
+        Assert.Equal(T0.AddMinutes(-30), read.StartedAt);
+        Assert.Equal(DateTimeKind.Utc, read.StartedAt.Kind);
+    }
+
+    /// <summary>A session handed over with no start time is stored with none, so it reads as its sign-in rather than as the year one.</summary>
+    [Fact]
+    public async Task ASessionWithNoStartTime_IsStoredWithNone()
+    {
+        await NewInstance().StartAsync(Session("s1", signedInAt: T0) with { StartedAt = default });
+
+        Assert.True(_database.Document("s1").GetValue("StartedAt", BsonNull.Value).IsBsonNull);
+        Assert.Equal(T0, (await NewInstance().GetAsync("s1")).StartedAt);
     }
 
     // ---- the collection and the registration

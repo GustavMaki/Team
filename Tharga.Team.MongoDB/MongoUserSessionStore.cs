@@ -61,8 +61,9 @@ internal sealed class MongoUserSessionStore(IUserSessionCollection collection) :
     /// <remarks>
     /// <b>Not one transaction, but it converges.</b> The caller takes the team first and only then looks for the user's other live sessions there, so of two
     /// sessions entering at once on two instances, whichever looks second sees the first. The older of the two is then ended, by itself or by the newer,
-    /// and since each end is conditional on the session being live, it is ended once and reported once. Newer means signed in strictly later: on a tie
-    /// the session entering wins, as a later sign-in would.
+    /// and since each end is conditional on the session being live, it is ended once and reported once. Newer means started strictly later, not signed in
+    /// later: a silent single sign-on carries an old <c>auth_time</c> into a session that has just begun (Tharga/Team#571). On a tie the session entering
+    /// wins, as a later start would.
     /// </remarks>
     public async Task<SessionTeamEntry> EnterTeamExclusiveAsync(string sessionId, string teamKey, DateTime at, CancellationToken cancellationToken = default)
     {
@@ -77,7 +78,7 @@ internal sealed class MongoUserSessionStore(IUserSessionCollection collection) :
             inTeam.Add(other);
         }
 
-        if (inTeam.Any(x => x.SignedInAt > caller.SignedInAt)) return new SessionTeamEntry([], await EndAsync(sessionId, SessionEndReason.NewerSignIn, at, cancellationToken));
+        if (inTeam.Any(x => StartedAt(x) > StartedAt(caller))) return new SessionTeamEntry([], await EndAsync(sessionId, SessionEndReason.NewerSignIn, at, cancellationToken));
 
         var superseded = new List<UserSession>();
         foreach (var older in inTeam)
@@ -90,6 +91,9 @@ internal sealed class MongoUserSessionStore(IUserSessionCollection collection) :
 
     private static FilterDefinition<UserSessionEntity> Of(string sessionId) => Filter.Eq(x => x.SessionId, sessionId);
 
+    /// <summary>When the session started; one stored before start times were kept counts from its sign-in, which is never later than it really started.</summary>
+    private static DateTime StartedAt(UserSessionEntity entity) => entity.StartedAt ?? entity.SignedInAt;
+
     private static UpdateDefinition<UserSessionEntity> Ending(SessionEndReason reason, DateTime at)
         => Builders<UserSessionEntity>.Update.Set(x => x.EndedAt, at).Set(x => x.EndReason, reason);
 
@@ -100,6 +104,7 @@ internal sealed class MongoUserSessionStore(IUserSessionCollection collection) :
         UserKey = session.UserKey,
         Subject = session.Subject,
         SignedInAt = session.SignedInAt,
+        StartedAt = session.StartedAt == default ? null : session.StartedAt,
         IdentityProvider = session.IdentityProvider,
         AuthenticationMethods = session.AuthenticationMethods,
         Origin = session.Origin,
@@ -115,6 +120,7 @@ internal sealed class MongoUserSessionStore(IUserSessionCollection collection) :
         UserKey = entity.UserKey,
         Subject = entity.Subject,
         SignedInAt = DateTime.SpecifyKind(entity.SignedInAt, DateTimeKind.Utc),
+        StartedAt = DateTime.SpecifyKind(StartedAt(entity), DateTimeKind.Utc),
         IdentityProvider = entity.IdentityProvider,
         AuthenticationMethods = entity.AuthenticationMethods,
         Origin = entity.Origin,

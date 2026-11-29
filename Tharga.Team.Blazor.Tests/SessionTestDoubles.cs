@@ -51,13 +51,14 @@ internal static class SessionTestData
     public static ClaimsPrincipal WithoutSession(string subject = Subject, params Claim[] extra)
         => new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, subject), .. extra], "Test"));
 
-    public static UserSession Session(string id, DateTime signedInAt, string user = UserKey, string subject = null, string team = null, DateTime? lastActivity = null, SessionOrigin origin = SessionOrigin.SignIn)
+    public static UserSession Session(string id, DateTime signedInAt, string user = UserKey, string subject = null, string team = null, DateTime? lastActivity = null, SessionOrigin origin = SessionOrigin.SignIn, DateTime? startedAt = null)
         => new()
         {
             SessionId = id,
             UserKey = user,
             Subject = subject ?? (user == UserKey ? Subject : $"subject-{user}"),
             SignedInAt = signedInAt,
+            StartedAt = startedAt ?? signedInAt,
             Origin = origin,
             LastActivityAt = lastActivity ?? signedInAt,
             ActiveTeamKey = team
@@ -337,7 +338,7 @@ internal sealed class TestSessionPolicy : ISessionPolicy
 
 /// <summary>
 /// The store's contract in memory, so two evaluators ("instances") can share it: an end that is true once, activity throttled by the stored stamp, and
-/// entering a team exclusively with the newest sign-in winning. It is the contract <c>UserSessionStoreTests</c> holds the real store to.
+/// entering a team exclusively with the session started last winning. It is the contract <c>UserSessionStoreTests</c> holds the real store to.
 /// </summary>
 internal sealed class InMemorySessionStore : IUserSessionStore
 {
@@ -455,7 +456,7 @@ internal sealed class InMemorySessionStore : IUserSessionStore
             var caller = _sessions[sessionId];
             var inTeam = _sessions.Values.Where(x => x.UserKey == caller.UserKey && x.SessionId != sessionId && x.EndedAt == null && x.ActiveTeamKey == teamKey).ToArray();
 
-            if (inTeam.Any(x => x.SignedInAt > caller.SignedInAt))
+            if (inTeam.Any(x => StartedAt(x) > StartedAt(caller)))
             {
                 _sessions[sessionId] = caller with { EndedAt = at, EndReason = SessionEndReason.NewerSignIn };
                 return Task.FromResult(new SessionTeamEntry([], true));
@@ -466,6 +467,8 @@ internal sealed class InMemorySessionStore : IUserSessionStore
             return Task.FromResult(new SessionTeamEntry(inTeam, false));
         }
     }
+
+    private static DateTime StartedAt(UserSession session) => session.StartedAt == default ? session.SignedInAt : session.StartedAt;
 }
 
 /// <summary>A logger that keeps what it was asked to write; Moq cannot proxy a logger of an internal type.</summary>

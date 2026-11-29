@@ -98,7 +98,7 @@ internal sealed class UserSessionService(
 
     /// <summary>
     /// Gives a cookie from before sessions existed a session of its own (<see cref="SessionOrigin.Adopted"/>), rather than signing it out. Its sign-in time is
-    /// the cookie's <c>auth_time</c>, else when the cookie was issued, else now, so a max age counts from the original sign-in.
+    /// the cookie's <c>auth_time</c>, else when the cookie was issued, else now, so a max age counts from the original sign-in. Like every session it starts now.
     /// </summary>
     internal Task<(ClaimsPrincipal Principal, UserSession Session)> AdoptAsync(ClaimsPrincipal principal, DateTimeOffset? issuedUtc, CancellationToken cancellationToken = default)
         => StartSessionAsync(principal, SessionOrigin.Adopted, issuedUtc, cancellationToken);
@@ -142,8 +142,8 @@ internal sealed class UserSessionService(
     }
 
     /// <summary>
-    /// Makes the principal's session the only one of theirs in <paramref name="teamKey"/>, newest sign-in winning; audits each older session it ended, and the
-    /// principal's own when a newer one was there first. One notification tells the host when anything was ended, however many sessions it was. Pass
+    /// Makes the principal's session the only one of theirs in <paramref name="teamKey"/>, the one started last winning; audits each older session it ended, and
+    /// the principal's own when a newer one was there first. One notification tells the host when anything was ended, however many sessions it was. Pass
     /// <paramref name="userKey"/> when holding the session.
     /// </summary>
     internal async Task<SessionTeamEntry> EnterTeamExclusiveAsync(ClaimsPrincipal principal, string teamKey, string userKey = null, CancellationToken cancellationToken = default)
@@ -215,6 +215,7 @@ internal sealed class UserSessionService(
             UserKey = user.Key,
             Subject = Resolver.GetSubject(principal),
             SignedInAt = AuthTime(principal) ?? issuedUtc?.UtcDateTime ?? now,
+            StartedAt = now,
             IdentityProvider = (principal.FindFirst(IdentityProviderClaimType) ?? principal.FindFirst(MappedIdentityProviderClaimType))?.Value,
             AuthenticationMethods = methods.Length == 0 ? null : methods,
             Origin = origin,
