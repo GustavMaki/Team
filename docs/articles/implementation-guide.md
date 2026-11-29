@@ -1423,7 +1423,7 @@ builder.Services.AddScoped<ISessionPolicy, StrictTeams>();
   ended (`newersignin`); a session switching into a team where a newer one already is ends itself instead. Each end is conditional in the store, so two
   instances racing converge on the newest session. **Newer means started later** (`UserSession.StartedAt`), not signed in later: a sign-in the identity
   provider answers from its own single sign-on carries the earlier `auth_time`, and its session is still the newest. A max age still counts from `auth_time`.
-  Sessions stored before 4.10 have no start time and count from their sign-in, as they did.
+  Sessions stored before 4.11 have no start time and count from their sign-in, as they did.
 - **Cookies from before an upgrade are adopted, never signed out**: the first request with no session claim gets a session (origin `Adopted`) and a renewed
   cookie. **Its age counts from the original sign-in** (`auth_time`, else when the cookie was issued), so turning a max age on can end older cookies at
   once. That is what a max age means; plan the release accordingly, or turn adoption off.
