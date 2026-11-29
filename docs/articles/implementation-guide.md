@@ -1215,6 +1215,43 @@ from the args is still both cheaper and clearer about what the handler is for.
 `GetSelectedTeamAsync`", **not** as "no team is selected" — the two are different states and only the resolve
 can tell them apart.
 
+### Checking a team other than the selected one (hubs and multiple tabs)
+
+A request is given team claims for **one** team: the one the `selected_team_id` cookie names. Every tab of a browser
+shares that cookie, so with two tabs on two teams it names whichever tab switched last, and
+`TeamScopeGate.HasTeamScope(user, scope, teamKey)` answers `false` for the other tab's team, because no claims were
+issued for it. A SignalR hub authorising a join is where this shows: the tab still on the other team is refused on
+every page load and reconnect, although its user may use that team.
+
+Ask `ITeamGrantService` instead (as of 4.13). It takes the arguments `TeamScopeGate.HasTeamScope` takes, so the hub's
+check changes in one place:
+
+```csharp
+public class TeamHub(ITeamGrantService grants) : Hub
+{
+    public async Task JoinTeamAsync(string teamKey)
+    {
+        if (!await grants.HasTeamScopeAsync(Context.User, TeamScopes.Read, teamKey, Context.ConnectionAborted))
+            throw new HubException("Not allowed.");
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, teamKey);
+    }
+}
+```
+
+- **The selected team** is answered from the claims as issued, exactly as `TeamScopeGate` answers it, so an
+  [access simulation](access-simulation.md) in force there is honoured.
+- **Any other team** is decided the way the claims for that team would be: membership, suspension, the team's
+  consent and your `ITeamEntryGuard`. The claims issued for the selected team are left out first, so a role such as
+  `TeamAdministrator` earned in one team never counts as a consented role in another. A simulation applies only in
+  the team it was started in, so another team is answered from the user's real access.
+- **It fails closed**: an unauthenticated caller, an empty scope or team, and an API key asked about any team but its
+  own hold nothing. System scopes do not satisfy it; check those with `TeamScopeGate.HasSystemScope`.
+- **It grants nothing and does not count as activity.** Nothing is cached beyond the entry guard's short cache, so a
+  hub that checks on every message rather than once per join can keep the answer per connection.
+
+`AddThargaTeamBlazor` registers it. Register your own `ITeamGrantService` first to replace it.
+
 ### Claims Enrichment
 
 Team, role, access level, and scope claims are automatically enriched on the `ClaimsPrincipal` when a team is selected. Tharga.Team provides two enrichment paths:
