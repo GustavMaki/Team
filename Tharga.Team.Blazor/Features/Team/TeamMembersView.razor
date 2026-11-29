@@ -52,8 +52,12 @@ else
     @if (ShowHeader)
     {
         <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.Right" AlignItems="AlignItems.End" Gap="0.75rem" Wrap="FlexWrap.Wrap" data-team-header>
-            <TeamConsentControl TMember="TMember" Team="@_team" ViewContext="@_ctx" ShowLabel="true" Changed="@NotifyChangedAsync" />
-            <TeamActionsMenu TMember="TMember" Team="@_team" ViewContext="@_ctx" Changed="@NotifyChangedAsync" />
+            @if (ShowConsentControl)
+            {
+                <TeamConsentControl TMember="TMember" Team="@_team" ViewContext="@_ctx" ShowLabel="true" Changed="@NotifyChangedAsync" />
+            }
+            <TeamActionsMenu TMember="TMember" Team="@_team" ViewContext="@_ctx" Changed="@NotifyChangedAsync"
+                             ShowTeamActions="@ShowTeamActions" ShowRequestAccess="@ShowConsentControl" />
         </RadzenStack>
     }
     <TeamAccessRequestPanel Team="@_team"
@@ -276,6 +280,26 @@ else
     /// drawn above the members. Default true. <c>TeamComponent</c> sets it false because it draws them itself, in its own layout.
     /// </summary>
     [Parameter] public bool ShowHeader { get; set; } = true;
+
+    /// <summary>
+    /// Whether the header draws the team's consent selector, and with it Request access (or Withdraw request). Default true.
+    /// </summary>
+    /// <remarks>
+    /// For a page about the team's members that leaves the team's consent to a page listing the teams (Tharga/Team#584).
+    /// Presentation only: the consent level, and who may request access, are unchanged. No effect while
+    /// <see cref="ShowHeader"/> is false.
+    /// </remarks>
+    [Parameter] public bool ShowConsentControl { get; set; } = true;
+
+    /// <summary>
+    /// Whether the header offers the actions on the team itself: icon, rename, transfer, leave and delete. Default true.
+    /// </summary>
+    /// <remarks>
+    /// False keeps <b>Invite user</b>, a plain button when it is the only action left, for a page about the team's members
+    /// that leaves the team to a page listing the teams (Tharga/Team#584). Presentation only: what the caller may do is
+    /// unchanged. No effect while <see cref="ShowHeader"/> is false.
+    /// </remarks>
+    [Parameter] public bool ShowTeamActions { get; set; } = true;
 
     /// <summary>
     /// When true, callers with the <c>team:manage</c> scope can inline-edit a member's display name (Member.Name) via a pencil
