@@ -1,0 +1,40 @@
+# Plan: duplicate Identity rows no longer break sign-in (Tharga/Team#587)
+
+Branch: `fix/duplicate-user-identity` (from master `b26e688e`).
+
+## Decisions (to confirm)
+
+- **Every Team collection with a unique index, not only the user collection.** Each relies on that index for
+  correctness under concurrent writes, and on a fresh database each has the same gap. One rule with one test
+  keeps a future collection from missing it. The cost is that a collection is created, empty, the first time it is
+  read, even if nothing writes to it. The override also wins over a creation strategy configured for the
+  database, which is what these collections need.
+- **The oldest row wins.** It is deterministic, and the oldest row is the one created first. Team's user
+  repository does not read teams, so it cannot prefer the row a membership refers to. The race leaves at most one
+  page's worth of writes against the other rows, and the logged error names the identity so an operator can tidy
+  up.
+- **One error per identity per process**, not one per page.
+- **Version:** no public API added (an override of an existing virtual member, internal types otherwise). It
+  stays on 4.11, so it ships in 4.11.0 if merged before that release is approved, otherwise as a patch. No
+  `build:` commit.
+- **Packages:** `dotnet outdated` at the start lists only packages under a recorded hold; no `chore(deps)` commit.
+
+## Steps
+
+- [x] 0. NuGet update: holds only, nothing to apply.
+- [ ] 1. Confirm this plan.
+- [ ] 2. `CreateOnGet` on the 23 collections with a unique index. Test: every `DiskRepositoryCollectionBase`
+      subclass in `Tharga.Team.MongoDB` and `Tharga.Team.Service` that declares a unique index reports
+      `CreateOnGet`.
+- [ ] 3. `UserRepository.GetAsync(identity)`: none, one, several (oldest, one error per identity). Tests on the
+      repository, and `GetUserAsync` with duplicates returning the oldest instead of throwing. The race tests stay
+      green.
+- [ ] 4. Startup check for the user collection: touches it, logs a failed `Identity` index, guards everything.
+      Registered only with the user repository. Tests in the style of `SupportCollectionWarmUpTests`.
+- [ ] 5. Docs (`docs:` commit): implementation guide, the user repository section (collection created on first
+      access, duplicates and the error to look for); README if it covers the user collection.
+- [ ] 6. Full test suite on net10.0 and net11.0.
+
+## Last session
+
+2026-11-29: branch created, NuGet checked, plan written. Next: confirm the plan, then step 2.
