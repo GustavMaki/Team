@@ -58,6 +58,18 @@
     /// <summary>Raised after an action changed something, so the teams are read again.</summary>
     [Parameter] public EventCallback Changed { get; set; }
 
+    /// <summary>
+    /// Whether the actions on the team itself are offered: icon, rename, transfer, leave and delete. Default true. False keeps
+    /// Invite user, for a page about the team's members that leaves the team to a page listing the teams (Tharga/Team#584).
+    /// </summary>
+    [Parameter] public bool ShowTeamActions { get; set; } = true;
+
+    /// <summary>
+    /// Whether Request access, or Withdraw request once one is pending, is offered. Default true. It belongs with the consent
+    /// selector, so <c>TeamMembersView</c> leaves it out together with that (Tharga/Team#584).
+    /// </summary>
+    [Parameter] public bool ShowRequestAccess { get; set; } = true;
+
     private TextSet Text => ViewContext.Text;
     private TextSet RequestText => ViewContext.RequestText;
 
@@ -66,21 +78,21 @@
     {
         var actions = new List<(string, string, string)>();
         if (ViewContext.CanManageMembersOn(Team)) actions.Add((InviteAction, Text[TeamComponentText.ActionInviteUser], "person_add"));
-        if (ViewContext.CanRenameTeam(Team))
+        if (ShowTeamActions && ViewContext.CanRenameTeam(Team))
         {
             actions.Add((IconAction, Text[TeamComponentText.ActionSetIcon], "image"));
             actions.Add((RenameAction, Text[TeamComponentText.ActionRenameTeam], "edit"));
         }
-        if (ViewContext.CanTransferOwnership(Team)) actions.Add((TransferAction, Text[TeamComponentText.ActionTransferOwnership], "swap_horiz"));
-        if (TeamAccessRequestGate.CanRequest(ViewContext.IsMemberOf(Team), ViewContext.CallerRoles, ViewContext.ConsentRoles))
+        if (ShowTeamActions && ViewContext.CanTransferOwnership(Team)) actions.Add((TransferAction, Text[TeamComponentText.ActionTransferOwnership], "swap_horiz"));
+        if (ShowRequestAccess && TeamAccessRequestGate.CanRequest(ViewContext.IsMemberOf(Team), ViewContext.CallerRoles, ViewContext.ConsentRoles))
         {
             var mine = TeamAccessRequestGate.PendingOn(ViewContext.MyAccessRequests, Team.Key);
             actions.Add(mine == null
                 ? (RequestAccessAction, RequestText[TeamAccessRequestText.RequestAccess], "key")
                 : (WithdrawAccessAction, RequestText[TeamAccessRequestText.Withdraw], "undo"));
         }
-        if (ViewContext.CanLeaveTeam(Team)) actions.Add((LeaveAction, Text[TeamComponentText.ActionLeaveTeam], "remove"));
-        if (ViewContext.CanDeleteTeam(Team)) actions.Add((DeleteAction, Text[TeamComponentText.ActionDeleteTeam], "delete"));
+        if (ShowTeamActions && ViewContext.CanLeaveTeam(Team)) actions.Add((LeaveAction, Text[TeamComponentText.ActionLeaveTeam], "remove"));
+        if (ShowTeamActions && ViewContext.CanDeleteTeam(Team)) actions.Add((DeleteAction, Text[TeamComponentText.ActionDeleteTeam], "delete"));
         return actions;
     }
 

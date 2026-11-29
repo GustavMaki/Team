@@ -42,7 +42,7 @@ else
 {
     <RadzenStack Gap="1rem">
         <TeamInviteView TMember="TMember" />
-        @if (TeamAccessFilter.ShowToggle(_teams, MyAccessLevel))
+        @if (ShowHideNoAccessSwitch && TeamAccessFilter.ShowToggle(_teams, MyAccessLevel))
         {
             <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
                 <RadzenSwitch Value="@_hideNoAccess" ValueChanged="@((bool hide) => SetHideNoAccessAsync(hide))" Name="hideNoAccessTeams" />
@@ -246,6 +246,17 @@ else
     /// the list. Default true, which is what it always did; false leaves the switch out, so the page stays about the selected team.
     /// </summary>
     [Parameter] public bool ShowAllTeamsSwitch { get; set; } = true;
+
+    /// <summary>
+    /// Whether a caller who can see teams they have no access to is offered the <b>Hide teams I have no access to</b>
+    /// switch. Default true, which is what it always did (Tharga/Team#583).
+    /// </summary>
+    /// <remarks>
+    /// False leaves the switch out and lists every team the caller can see. A "hide" remembered from a page that has the
+    /// switch is ignored here, not read and not cleared, so that page keeps its own state. Presentation only, as the
+    /// switch is: it hides rows the caller could already see, and grants or withholds nothing.
+    /// </remarks>
+    [Parameter] public bool ShowHideNoAccessSwitch { get; set; } = true;
 
     /// <summary>Page sizes offered. Defaults to 10 / 25 / 50.</summary>
     [Parameter] public IEnumerable<int> TeamPageSizeOptionsValues { get; set; } = [10, 25, 50];
@@ -495,6 +506,7 @@ else
     /// </summary>
     private async Task RestoreHideNoAccessAsync()
     {
+        if (!ShowHideNoAccessSwitch) return;
         try
         {
             if (!await LocalStorage.GetItemAsync<bool>(Constants.HideNoAccessTeamsLocalStorageKey)) return;
@@ -532,7 +544,8 @@ else
     private void ApplyTeamFilters()
     {
         var selectedKey = _ctx.SelectedTeam?.Key;
-        _accessShown = TeamAccessFilter.Apply(_teams, _hideNoAccess, MyAccessLevel);
+        // Without the switch there is no way to undo a hide, so nothing is hidden (Tharga/Team#583).
+        _accessShown = TeamAccessFilter.Apply(_teams, ShowHideNoAccessSwitch && _hideNoAccess, MyAccessLevel);
         _shownTeams = TeamSelectionFilter.Apply(_accessShown, ShowSelectedTeamOnly, _showAllTeams, selectedKey, t => t.Key);
         _layoutCount = TeamSelectionFilter.IsNarrowed(_accessShown, ShowSelectedTeamOnly, _showAllTeams, selectedKey, t => t.Key)
             ? _shownTeams.Length
