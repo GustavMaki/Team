@@ -92,6 +92,15 @@ public static class ApiKeyViewText
     /// <summary>Title of the dialog revealing a new or regenerated key. <c>{0}</c> is the key's name.</summary>
     public static readonly TextKey RevealTitle = new("team.apiKeys.revealTitle", "API key — {0}");
 
+    /// <summary>Under the create card while it is too narrow for the Scopes editor. <c>{0}</c> is <see cref="EditRolesAndScopes"/>.</summary>
+    public static readonly TextKey ScopesLater = new("team.apiKeys.scopesLater", "Scopes can be set once the key is created: {0} in its menu.");
+
+    /// <summary>Under the create card while it is too narrow for the Roles editor, on a card without Scopes. <c>{0}</c> is <see cref="EditRolesAndScopes"/>.</summary>
+    public static readonly TextKey RolesLater = new("team.apiKeys.rolesLater", "Roles can be set once the key is created: {0} in its menu.");
+
+    /// <summary>Under the create card while it is too narrow for either editor. <c>{0}</c> is <see cref="EditRolesAndScopes"/>.</summary>
+    public static readonly TextKey RolesAndScopesLater = new("team.apiKeys.rolesAndScopesLater", "Roles and scopes can be set once the key is created: {0} in its menu.");
+
     // Row menu
 
     public static readonly TextKey Copy = new("team.apiKeys.copy", "Copy");
@@ -168,7 +177,7 @@ public static class ApiKeyViewText
         Name, Key, AccessLevel, Scopes, LastUsed, Never, Tags, Actions, Personal, PersonalHelp, PersonalBadgeHelp,
         Disabled, DisabledAt, DisabledAtBy, ExpiresSoon, Dates, NoExpiry, CreatedBySystem,
         ScopeFromOverride, ScopeFromAccessLevel, ScopeFromRole,
-        KeyNamePlaceholder, Roles, ExpiryDate, Create, Created, CreateFailed, RevealTitle,
+        KeyNamePlaceholder, Roles, ExpiryDate, Create, Created, CreateFailed, RevealTitle, ScopesLater, RolesLater, RolesAndScopesLater,
         Copy, ShowValue, HideValue, AuditLog, EditRolesAndScopes, Lock, Enable, Disable, Refresh, Delete,
         Copied, ConfirmRegenerate, ConfirmRegenerateTitle, ConfirmLock, ConfirmLockTitle, ConfirmDisable, ConfirmDisableTitle,
         ConfirmDelete, ConfirmDeleteTitle, Deleted, DeleteFailed, AuditLogTitle,

@@ -155,60 +155,90 @@ else
 
     @if (_options.AdvancedMode)
     {
+        @* Never scrolls sideways (Tharga/Team#581): too narrow, it leaves out Scopes, then Roles, then wraps. See ApiKeyCreateCardLayout. *@
+        var fit = CreateCardFit;
         <RadzenCard class="rz-mt-4">
-            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.End" Gap="1rem">
-                <RadzenStack Gap="0.25rem">
-                    <RadzenLabel Text="@_text[ApiKeyViewText.Name]" />
-                    <RadzenTextBox Value="@_newName" @oninput="@(e => _newName = e.Value?.ToString() ?? "")" Placeholder="@_text[ApiKeyViewText.KeyNamePlaceholder]" />
+            <div class="@($"{ApiKeyCreateCardLayout.Block} {fit.Modifier}")">
+                @if (fit.LeavesAnythingOut)
+                {
+                    <style>@fit.Rules()</style>
+                }
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.End" Gap="@ApiKeyCreateCardLayout.Rem(ApiKeyCreateCardLayout.Gap)" Wrap="FlexWrap.Wrap" class="@ApiKeyCreateCardLayout.Row">
+                    <div style="@ApiKeyCreateCardLayout.Width(ApiKeyCreateCardLayout.NameWidth)">
+                        <RadzenStack Gap="0.25rem">
+                            <RadzenLabel Text="@_text[ApiKeyViewText.Name]" />
+                            <RadzenTextBox Value="@_newName" @oninput="@(e => _newName = e.Value?.ToString() ?? "")" Placeholder="@_text[ApiKeyViewText.KeyNamePlaceholder]"
+                                           Style="@ApiKeyCreateCardLayout.Fill" />
+                        </RadzenStack>
+                    </div>
+                    <div style="@ApiKeyCreateCardLayout.Width(ApiKeyCreateCardLayout.AccessLevelWidth)">
+                        <RadzenStack Gap="0.25rem">
+                            <RadzenLabel Text="@_text[ApiKeyViewText.AccessLevel]" />
+                            <RadzenDropDown TValue="AccessLevel" @bind-Value="_newAccessLevel" Data="@_accessLevels" Style="@ApiKeyCreateCardLayout.Fill" />
+                        </RadzenStack>
+                    </div>
+                    @if (ShowRolePicker)
+                    {
+                        <div class="@ApiKeyCreateCardLayout.RolesField" style="@ApiKeyCreateCardLayout.Width(ApiKeyCreateCardLayout.RolesWidth)">
+                            <RadzenStack Gap="0.25rem">
+                                <RadzenLabel Text="@_text[ApiKeyViewText.Roles]" />
+                                <RoleEditor Roles="_roleDefinitions"
+                                            Selected="_newRoles"
+                                            SelectedChanged="@(r => _newRoles = r.ToList())"
+                                            Style="@ApiKeyCreateCardLayout.Fill" />
+                            </RadzenStack>
+                        </div>
+                    }
+                    @if (ShowScopeEditor)
+                    {
+                        <div class="@ApiKeyCreateCardLayout.ScopesField" style="@ApiKeyCreateCardLayout.Width(ApiKeyCreateCardLayout.ScopesWidth)">
+                            <RadzenStack Gap="0.25rem">
+                                <RadzenLabel Text="@_text[ApiKeyViewText.Scopes]" />
+                                <ScopeOverrideEditor AllScopes="_allScopeNames"
+                                                     Descriptions="_scopeDescriptions"
+                                                     InheritedScopes="@_scopeRegistry.GetEffectiveScopes(_newAccessLevel, _newRoles, null, PrincipalKind.ApiKey)"
+                                                     Overrides="_newScopeOverrides"
+                                                     HiddenScopes="_hiddenScopes"
+                                                     OverridesChanged="@(o => _newScopeOverrides = o.ToList())"
+                                                     Style="@ApiKeyCreateCardLayout.Fill" />
+                            </RadzenStack>
+                        </div>
+                    }
+                    @if (ShowExpiryDatePicker)
+                    {
+                        <div style="@ApiKeyCreateCardLayout.Width(ApiKeyCreateCardLayout.ExpiryDateWidth)">
+                            <RadzenStack Gap="0.25rem">
+                                <RadzenLabel Text="@_text[ApiKeyViewText.ExpiryDate]" />
+                                <RadzenDatePicker @bind-Value="_newExpiryDate" DateFormat="yyyy-MM-dd"
+                                                  AllowClear="@(!_options.MaxExpiryDays.HasValue)"
+                                                  Min="@DateTime.UtcNow.Date"
+                                                  Max="@(_options.MaxExpiryDays.HasValue ? DateTime.UtcNow.AddDays(_options.MaxExpiryDays.Value).Date : DateTime.MaxValue)"
+                                                  Style="@ApiKeyCreateCardLayout.Fill" />
+                            </RadzenStack>
+                        </div>
+                    }
+                    @if (ShowPersonalCheckbox)
+                    {
+                        @* No heading above it, unlike the fields beside it: the checkbox's own label says
+                           everything, and is sized to sit level with the inputs. *@
+                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem"
+                                     Style="height: var(--rz-input-height, 2.5rem);" title="@_text[ApiKeyViewText.PersonalHelp]">
+                            <RadzenCheckBox TValue="bool" @bind-Value="_newPersonal" Name="newPersonalKey" />
+                            <RadzenLabel Text="@_text[ApiKeyViewText.Personal]" Component="newPersonalKey" />
+                        </RadzenStack>
+                    }
+                    <RadzenButton Text="@_text[ApiKeyViewText.Create]" Icon="add" Click="@CreateAsync"
+                                  Disabled="@string.IsNullOrWhiteSpace(_newName)" />
                 </RadzenStack>
-                <RadzenStack Gap="0.25rem">
-                    <RadzenLabel Text="@_text[ApiKeyViewText.AccessLevel]" />
-                    <RadzenDropDown TValue="AccessLevel" @bind-Value="_newAccessLevel" Data="@_accessLevels" />
-                </RadzenStack>
-                @if (ShowRolePicker)
+                @if (fit.LeaveOutScopesBelow.HasValue)
                 {
-                    <RadzenStack Gap="0.25rem">
-                        <RadzenLabel Text="@_text[ApiKeyViewText.Roles]" />
-                        <RoleEditor Roles="_roleDefinitions"
-                                    Selected="_newRoles"
-                                    SelectedChanged="@(r => _newRoles = r.ToList())" />
-                    </RadzenStack>
+                    <small class="@ApiKeyCreateCardLayout.ScopesHint">@_text.Format(ApiKeyViewText.ScopesLater, _text[ApiKeyViewText.EditRolesAndScopes])</small>
                 }
-                @if (ShowScopeOverrides && _scopeRegistry != null)
+                @if (fit.LeaveOutRolesBelow.HasValue)
                 {
-                    <RadzenStack Gap="0.25rem">
-                        <RadzenLabel Text="@_text[ApiKeyViewText.Scopes]" />
-                        <ScopeOverrideEditor AllScopes="_allScopeNames"
-                                             Descriptions="_scopeDescriptions"
-                                             InheritedScopes="@_scopeRegistry.GetEffectiveScopes(_newAccessLevel, _newRoles, null, PrincipalKind.ApiKey)"
-                                             Overrides="_newScopeOverrides"
-                                             HiddenScopes="_hiddenScopes"
-                                             OverridesChanged="@(o => _newScopeOverrides = o.ToList())" />
-                    </RadzenStack>
+                    <small class="@ApiKeyCreateCardLayout.RolesHint">@_text.Format(fit.RolesHint, _text[ApiKeyViewText.EditRolesAndScopes])</small>
                 }
-                @if (ShowExpiryDatePicker)
-                {
-                    <RadzenStack Gap="0.25rem">
-                        <RadzenLabel Text="@_text[ApiKeyViewText.ExpiryDate]" />
-                        <RadzenDatePicker @bind-Value="_newExpiryDate" DateFormat="yyyy-MM-dd"
-                                          AllowClear="@(!_options.MaxExpiryDays.HasValue)"
-                                          Min="@DateTime.UtcNow.Date"
-                                          Max="@(_options.MaxExpiryDays.HasValue ? DateTime.UtcNow.AddDays(_options.MaxExpiryDays.Value).Date : DateTime.MaxValue)" />
-                    </RadzenStack>
-                }
-                @if (ShowPersonalCheckbox)
-                {
-                    @* No heading above it, unlike the fields beside it: the checkbox's own label says
-                       everything, and is sized to sit level with the inputs. *@
-                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem"
-                                 Style="height: var(--rz-input-height, 2.5rem);" title="@_text[ApiKeyViewText.PersonalHelp]">
-                        <RadzenCheckBox TValue="bool" @bind-Value="_newPersonal" Name="newPersonalKey" />
-                        <RadzenLabel Text="@_text[ApiKeyViewText.Personal]" Component="newPersonalKey" />
-                    </RadzenStack>
-                }
-                <RadzenButton Text="@_text[ApiKeyViewText.Create]" Icon="add" Click="@CreateAsync"
-                              Disabled="@string.IsNullOrWhiteSpace(_newName)" />
-            </RadzenStack>
+            </div>
         </RadzenCard>
     }
 }
@@ -321,6 +351,8 @@ else
 
     private ApiKeyOwnership Ownership => _options?.TeamKeys ?? ApiKeyOwnership.Both;
     private bool ShowPersonalCheckbox => PersonalKeyChoice.ShowCheckbox(Ownership, ShowPrivateKeys);
+    private bool ShowScopeEditor => ShowScopeOverrides && _scopeRegistry != null;
+    private ApiKeyCreateCardFit CreateCardFit => ApiKeyCreateCardLayout.For(ShowRolePicker, ShowScopeEditor, ShowExpiryDatePicker, ShowPersonalCheckbox);
 
     protected override async Task OnInitializedAsync()
     {
@@ -528,7 +560,8 @@ else
     private void OpenRowMenu(MouseEventArgs args, ApiKeyModel context)
     {
         var hasValue = !string.IsNullOrEmpty(context.ApiKey);
-        var showEdit = (ShowScopeOverrides && _scopeRegistry != null) || ShowRolePicker;
+        // The create card's hints promise this entry whenever it has either editor, so the conditions are the same ones.
+        var showEdit = ShowScopeEditor || ShowRolePicker;
 
         var items = new List<ContextMenuItem>();
         if (hasValue) items.Add(new ContextMenuItem { Text = _text[ApiKeyViewText.Copy], Icon = "content_copy", Value = "copy" });
