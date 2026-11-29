@@ -2768,7 +2768,9 @@ on load.
 | *No access* | Neither — or you are a suspended member |
 
 When the list contains a team you have no access to, a **Hide teams I have no access to** switch appears
-above it. It only hides rows, is remembered per browser, and does not change the layout.
+above it. It only hides rows, is remembered per browser, and does not change the layout. To leave it out, set
+`ShowHideNoAccessSwitch="false"` (default true): every team the caller can see is then listed, and a "hide"
+remembered on a page that has the switch is ignored here, not cleared.
 
 **Show only the selected team.** Set `ShowSelectedTeamOnly="true"` and the page lists just the team the
 caller is working in, with a **Show all teams** switch above it for reaching the others. The default is
@@ -2787,7 +2789,10 @@ them the team's consent selector and actions (invite, icon, rename, transfer, re
 It shows the selected team, or the team named by `TeamKey`; it takes the same member parameters as
 `TeamComponent` (`ShowRoles`, `ShowScopeOverrides`, `ShowScopeTooltip`, `ShowAuditLogButton`,
 `EnableMemberNameEdit`, `OnMemberNameChanged`, `MemberColumns`, `MemberActionsTemplate`, `MemberActionItems`,
-`MemberActionInvoked`), and `ShowHeader="false"` leaves out the consent selector and the actions. What a caller
+`MemberActionInvoked`), and `ShowHeader="false"` leaves out the consent selector and the actions. For a members
+page that leaves the team itself to a page listing the teams, `ShowTeamActions="false"` keeps only **Invite user**
+(a plain button when it is the only action left) and `ShowConsentControl="false"` leaves out the consent selector
+together with **Request access**; both default true. What a caller
 may see and do is decided exactly as in the list, so a team that is not among the caller's own shows nothing.
 `CreateTeamButton` is the list's *Create new Team* button on its own: it honours `CreateTeamRequested`, then
 `CreateTeamPath`, then creates a team, and is shown only where `AllowTeamCreation` is on; `Created` is raised
@@ -3365,8 +3370,8 @@ the built-ins. This is only about the two the toolkit renders.
 | `<AccessSimulationIndicator>` | none — renders only while a run-as simulation is active |
 | `<TeamNotificationMenu>` | none — optional top-bar bell; the badge counts [access requests](access-requests.md) awaiting the caller's decision |
 | `<TeamAccessRequestButton>` | `TeamKey` (required), `ButtonStyle`, `Size`, `Changed` — places *Request access* / *Withdraw* anywhere; renders nothing for a caller who cannot ask |
-| `<TeamComponent>` | `ShowScopeTooltip` (default true), `ShowScopeOverrides`, `ShowRoles`, `RolesAndScopesPlacement` (`Columns` default, or `Menu`), `ShowSelectedTeamOnly`, `ShowAllTeamsSwitch` (default true), `CreateTeamRequested` (intercept the "Create new Team" button), plus the member-row hooks below |
-| `<TeamMembersView>` | One team's members, consent and actions: `TeamKey` (default: the selected team), `ShowHeader` (default true), and the member parameters of `TeamComponent` |
+| `<TeamComponent>` | `ShowScopeTooltip` (default true), `ShowScopeOverrides`, `ShowRoles`, `RolesAndScopesPlacement` (`Columns` default, or `Menu`), `ShowSelectedTeamOnly`, `ShowAllTeamsSwitch` (default true), `ShowHideNoAccessSwitch` (default true), `CreateTeamRequested` (intercept the "Create new Team" button), plus the member-row hooks below |
+| `<TeamMembersView>` | One team's members, consent and actions: `TeamKey` (default: the selected team), `ShowHeader` (default true), `ShowConsentControl` (default true; also Request access), `ShowTeamActions` (default true; false keeps Invite user), and the member parameters of `TeamComponent` |
 | `<CreateTeamButton>` | The "Create new Team" button on its own: `CreateTeamRequested`, `Created`, `Text`, `Disabled`; honours `CreateTeamPath` and `AllowTeamCreation` |
 | `<ApiKeyView>` | `ShowScopeTooltip` (true), `ShowScopeOverrides`, `ShowRoles`, `ShowLastUsed` (true), `ShowExpiryDatePicker`, `ShowTags` (`bool?`, null=auto), `ChipTagKeys`, `ShowAuditLogButton`, `ShowPrivateKeys` (`Mine`), `AllowPrivilegedAccess` |
 | `<SystemApiKeyView>` | `ShowScopeTooltip` (true), `ShowScopeOverrides` (true), `ShowLastUsed` (true), `ShowExpiryDatePicker`, `ShowAuditLogButton`, `ShowPrivateKeys` (`Mine`) |
