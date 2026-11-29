@@ -175,6 +175,19 @@ public class ThargaAuthRegistrationTests
     }
 
     [Fact]
+    public void UseThargaAuth_LoginEndpoint_AllowsAnonymousCallers()
+    {
+        var builder = CreateBuilderWithConfig(ValidAzureAdConfig);
+        builder.AddThargaAuth();
+        var app = builder.Build();
+
+        app.UseThargaAuth();
+
+        var login = Assert.Single(GetRouteEndpoints(app), e => e.RoutePattern.RawText == "/login");
+        Assert.NotNull(login.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>());
+    }
+
+    [Fact]
     public void UseThargaAuth_MapsLogoutEndpoint()
     {
         var builder = CreateBuilderWithConfig(ValidAzureAdConfig);

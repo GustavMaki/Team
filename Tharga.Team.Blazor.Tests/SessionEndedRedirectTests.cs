@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Tharga.Team.Blazor.Features.Authentication;
 using Tharga.Team.Blazor.Framework;
 using static Tharga.Team.Blazor.Tests.SessionTestData;
@@ -63,11 +65,24 @@ public class SessionEndedRedirectTests
         return services.BuildServiceProvider();
     }
 
-    private static DefaultHttpContext Request(ServiceProvider provider, SessionEndReason? ended)
+    private static DefaultHttpContext Request(ServiceProvider provider, SessionEndReason? ended, bool signInEndpoint = false)
     {
         var http = new DefaultHttpContext { RequestServices = provider.CreateScope().ServiceProvider };
         if (ended != null) http.Items[SessionCookieEvents.ReasonItemKey] = SessionCookieEvents.Code(ended.Value);
+        if (signInEndpoint) http.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new AllowAnonymousAttribute()), "sign-in"));
         return http;
+    }
+
+    private static async Task<RedirectContext> ProviderChallengeAsync(ServiceProvider provider, HttpContext http)
+    {
+        var options = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme);
+        var context = new RedirectContext(http, new AuthenticationScheme(OpenIdConnectDefaults.AuthenticationScheme, null, typeof(OpenIdConnectHandler)), options, new AuthenticationProperties())
+        {
+            ProtocolMessage = new OpenIdConnectMessage()
+        };
+
+        await options.Events.OnRedirectToIdentityProvider(context);
+        return context;
     }
 
     private static async Task<RedirectContext<CookieAuthenticationOptions>> CookieChallengeAsync(ServiceProvider provider, HttpContext http)
@@ -130,12 +145,34 @@ public class SessionEndedRedirectTests
     {
         using var provider = Host("/session-ended", withAuth: true);
         var http = Request(provider, SessionEndReason.Ended);
-        var options = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(OpenIdConnectDefaults.AuthenticationScheme);
-        var context = new RedirectContext(http, new AuthenticationScheme(OpenIdConnectDefaults.AuthenticationScheme, null, typeof(OpenIdConnectHandler)), options, new AuthenticationProperties());
 
-        await options.Events.OnRedirectToIdentityProvider(context);
+        var context = await ProviderChallengeAsync(provider, http);
 
         Assert.True(context.Handled);
         Assert.Equal("/session-ended?reason=ended", http.Response.Headers.Location);
+    }
+
+    /// <summary>A sign-in the person asked for, from the page that told them their session ended, goes to the provider: they have been told already.</summary>
+    [Fact]
+    public async Task TheProvidersChallenge_FromAnEndpointThatAllowsAnonymousCallers_GoesToTheProvider_AfterAnEndedSession()
+    {
+        using var provider = Host("/session-ended", withAuth: true);
+        var http = Request(provider, SessionEndReason.MaxAge, signInEndpoint: true);
+
+        var context = await ProviderChallengeAsync(provider, http);
+
+        Assert.False(context.Handled);
+        Assert.False(http.Response.Headers.ContainsKey("Location"));
+    }
+
+    [Fact]
+    public async Task TheCookiesChallenge_FromAnEndpointThatAllowsAnonymousCallers_GoesToTheLoginPath_AfterAnEndedSession()
+    {
+        using var provider = Host("/session-ended");
+        var http = Request(provider, SessionEndReason.Idle, signInEndpoint: true);
+
+        await CookieChallengeAsync(provider, http);
+
+        Assert.Equal("/Account/Login?ReturnUrl=%2Fwork", http.Response.Headers.Location);
     }
 }

@@ -1465,7 +1465,9 @@ builder.Services.AddScoped<ISessionPolicy, StrictTeams>();
   limits only restrict, and a team switch reloads the page, so the next request is checked against the new team.
 - **An ended session is signed out once and audited once**, by the request that ended it, however many requests follow. When that request needs a sign-in,
   the browser is sent to `Sessions.EndedPath` (or the start page) with the reason as a code, `?reason=idle`, `maxage`, `newersignin`, `ended` or `signedout`,
-  rather than straight to the provider. Make that page `[AllowAnonymous]` so the person can read it before signing in again.
+  rather than straight to the provider. Make that page `[AllowAnonymous]` so the person can read it before signing in again. A sign-in the person asks
+  for, a challenge from an endpoint that allows anonymous callers such as the library's own login endpoint, is never sent there: it goes to the
+  provider, so the sign-in button on that page works even while the browser still carries the ended session's cookie.
 - **Idle time counts what the person does**, also inside a circuit, which sends no request: `<SessionWatch />`, which `LoginDisplay` renders, loads a small
   script that reports use of the visible tab (pointer, keys, wheel) to `POST /_tharga/session/activity` at most once per `Sessions.ActivityInterval`.
   `UseThargaTeamBlazor` maps it. The store throttles per session, so several tabs and instances cost one write a minute. Nothing is kept in the browser:

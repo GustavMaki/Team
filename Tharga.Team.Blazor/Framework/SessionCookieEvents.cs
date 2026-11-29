@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,14 +40,21 @@ internal static class SessionCookieEvents
     internal static string EndedLocation(string endedPath, string homePath, SessionEndReason reason)
         => QueryHelpers.AddQueryString(ThargaAuthRegistration.IsLocalPath(endedPath) ? endedPath : homePath, ReasonParameterName, Code(reason));
 
-    /// <summary>Where this request's browser should be sent because its session ended, or null when it did not.</summary>
+    /// <summary>Where this request's challenge sends the browser instead, because its session ended; null when it did not, or when the challenge was asked for.</summary>
+    /// <remarks>
+    /// The authorization pipeline never challenges an endpoint that allows anonymous callers, so a challenge there is a sign-in the person chose, typically
+    /// from the very page that told them why their session ended. It goes on to sign in; the ended session's cookie is already signed out by then.
+    /// </remarks>
     internal static string EndedLocation(HttpContext context)
     {
         if (context?.Items[ReasonItemKey] is not string code || !Enum.TryParse<SessionEndReason>(code, true, out var reason)) return null;
+        if (IsSignInAskedFor(context)) return null;
 
         var endedPath = context.RequestServices?.GetService<IOptions<ThargaBlazorOptions>>()?.Value.Sessions?.EndedPath;
         return EndedLocation(endedPath, ThargaAuthRegistration.HomePath, reason);
     }
+
+    private static bool IsSignInAskedFor(HttpContext context) => context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() != null;
 
     /// <summary>The session check, then <paramref name="inner"/> unless the check refused the principal.</summary>
     internal static Func<CookieValidatePrincipalContext, Task> Chain(Func<CookieValidatePrincipalContext, Task> inner)
