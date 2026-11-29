@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Moq;
 using Tharga.Team.Blazor.Features.Activity;
 using Tharga.Team.Blazor.Features.Team;
@@ -24,7 +25,32 @@ public class ActivityTrackerTests
         services.AddSingleton<TimeProvider>(_time);
         services.AddSingleton(_users.Object);
         services.AddSingleton<ITeamStateService>(new FakeState(() => _selected, _teams.Object));
-        return new ActivityTracker(services.BuildServiceProvider());
+        return ActivatorUtilities.CreateInstance<ActivityTracker>(services.BuildServiceProvider());
+    }
+
+    /// <summary>
+    /// How a circuit really closes: its scope is disposed, and the scope disposes the tracker after it has stopped resolving anything (Tharga/Team#566).
+    /// Looking the services up at that moment threw, so the last slot of every page was lost and a warning was logged for each page closed.
+    /// </summary>
+    [Fact]
+    public async Task WhenTheCircuitsScopeIsDisposed_TheBufferedSlotIsStillWritten_AndNothingIsLogged()
+    {
+        var logger = new CapturingLogger();
+        var services = new ServiceCollection();
+        services.AddSingleton<TimeProvider>(_time);
+        services.AddScoped(_ => _users.Object);
+        services.AddScoped<ITeamStateService>(_ => new FakeState(() => _selected, _teams.Object));
+        services.AddSingleton<ILogger<ActivityTracker>>(logger);
+        services.AddScoped<ActivityTracker>();
+        var scope = services.BuildServiceProvider(validateScopes: true).CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ActivityTracker>().ReportAsync();
+        var last = _time.GetUtcNow().UtcDateTime;
+
+        await scope.DisposeAsync();
+
+        _users.Verify(x => x.SetOwnLastSeenAsync(last), Times.Once);
+        _teams.Verify(x => x.SetOwnMemberLastSeenAsync("team-1", last), Times.Once);
+        Assert.All(logger.Levels, level => Assert.True(level < LogLevel.Warning, $"Logged at {level}."));
     }
 
     [Fact]
@@ -209,5 +235,16 @@ public class ActivityTrackerTests
         public override DateTimeOffset GetUtcNow() => _now;
 
         public void Advance(TimeSpan by) => _now += by;
+    }
+
+    private sealed class CapturingLogger : ILogger<ActivityTracker>
+    {
+        public List<LogLevel> Levels { get; } = [];
+
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter) => Levels.Add(logLevel);
     }
 }

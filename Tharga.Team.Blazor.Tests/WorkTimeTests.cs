@@ -41,7 +41,21 @@ public class WorkTimeTests
     }
 
     private ActivityTracker Tracker(WorkTimeOptions workTime, bool withStore = true)
-        => new(Services(workTime, withStore).BuildServiceProvider());
+        => ActivatorUtilities.CreateInstance<ActivityTracker>(Services(workTime, withStore).BuildServiceProvider());
+
+    /// <summary>The last slot of a page is written as its circuit's scope is disposed, when the scope no longer resolves anything (Tharga/Team#566).</summary>
+    [Fact]
+    public async Task WhenTheCircuitsScopeIsDisposed_TheLastSlotIsRecorded()
+    {
+        var services = Services(On());
+        services.AddScoped<ActivityTracker>();
+        var scope = services.BuildServiceProvider(validateScopes: true).CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ActivityTracker>().ReportAsync();
+
+        await scope.DisposeAsync();
+
+        _store.Verify(x => x.RecordAsync("u1", "team-1", "2026-11-21", SlotStart.UtcDateTime, 1 << 0, It.IsAny<CancellationToken>()), Times.Once);
+    }
 
     private static WorkTimeOptions On(TimeZoneInfo zone = null) => new() { Enabled = true, TimeZone = zone ?? TimeZoneInfo.Utc };
 
@@ -138,7 +152,7 @@ public class WorkTimeTests
         var late = new ManualTime(new DateTimeOffset(2026, 11, 21, 23, 30, 0, TimeSpan.Zero));
         var services = Services(On(plusOne));
         services.AddSingleton<TimeProvider>(late);
-        var sut = new ActivityTracker(services.BuildServiceProvider());
+        var sut = ActivatorUtilities.CreateInstance<ActivityTracker>(services.BuildServiceProvider());
         await sut.ReportAsync();
 
         await sut.DisposeAsync();

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Tharga.Team.Blazor.Features.Team;
@@ -20,8 +19,20 @@ namespace Tharga.Team.Blazor.Features.Activity;
 /// A write that fails is logged and dropped, each on its own so one cannot stop another: tracking activity must never break a page, and the next slot writes a
 /// later time anyway.
 /// </para>
+/// <para>
+/// <b>What it writes with is taken through the constructor, never looked up when writing.</b> The last write runs as the circuit closes, while its scope is
+/// being disposed, and by then that scope resolves nothing more: looking the services up at that point threw, so the last slot of every page was lost and a
+/// warning was logged for each (Tharga/Team#566). Taken here, they are created before the tracker, and a scope disposes in the reverse order, so they are
+/// still there for its last write. Each is optional, for a host that has not registered it.
+/// </para>
 /// </remarks>
-internal sealed class ActivityTracker(IServiceProvider services, ILogger<ActivityTracker> logger = null) : IActivitySignal, IAsyncDisposable
+internal sealed class ActivityTracker(
+    IUserService users = null,
+    ITeamStateService teamState = null,
+    IWorkTimeStore workTimeStore = null,
+    IOptions<ThargaBlazorOptions> options = null,
+    TimeProvider timeProvider = null,
+    ILogger<ActivityTracker> logger = null) : IActivitySignal, IAsyncDisposable
 {
     /// <summary>One write per person per slot, as before.</summary>
     internal static readonly TimeSpan Slot = WorkTimeDay.Slot;
@@ -58,7 +69,7 @@ internal sealed class ActivityTracker(IServiceProvider services, ILogger<Activit
     /// <summary>The page reports use.</summary>
     public async Task ReportAsync()
     {
-        var now = (services.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
+        var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
         var team = SelectedTeamKey();
         var slot = now.UtcTicks / Slot.Ticks;
 
@@ -105,14 +116,14 @@ internal sealed class ActivityTracker(IServiceProvider services, ILogger<Activit
     }
 
     private string SelectedTeamKey()
-        => services.GetService<ITeamStateService>() is { } state && state.TryGetSelectedTeam(out var team) ? team?.Key : null;
+        => teamState != null && teamState.TryGetSelectedTeam(out var team) ? team?.Key : null;
 
     private async Task WriteAsync(string teamKey, DateTime at, long slot, int minutes)
     {
         try
         {
-            if (services.GetService<IUserService>() is { } users) await users.SetOwnLastSeenAsync(at);
-            if (!string.IsNullOrEmpty(teamKey) && services.GetService<ITeamStateService>() is { } state) await state.SetOwnMemberLastSeenAsync(teamKey, at);
+            if (users != null) await users.SetOwnLastSeenAsync(at);
+            if (!string.IsNullOrEmpty(teamKey) && teamState != null) await teamState.SetOwnMemberLastSeenAsync(teamKey, at);
         }
         catch (Exception ex)
         {
@@ -127,16 +138,15 @@ internal sealed class ActivityTracker(IServiceProvider services, ILogger<Activit
     {
         try
         {
-            var options = services.GetService<IOptions<ThargaBlazorOptions>>()?.Value.WorkTime;
-            if (options is not { Enabled: true } || minutes == 0 || string.IsNullOrEmpty(teamKey)) return;
-            if (services.GetService<IWorkTimeStore>() is not { } store) return;
-            if (services.GetService<IUserService>() is not { } users) return;
+            var workTime = options?.Value.WorkTime;
+            if (workTime is not { Enabled: true } || minutes == 0 || string.IsNullOrEmpty(teamKey)) return;
+            if (workTimeStore == null || users == null) return;
 
             var user = await users.GetCurrentUserAsync();
             if (string.IsNullOrEmpty(user?.Key)) return;
 
             var slotStart = new DateTime(slot * Slot.Ticks, DateTimeKind.Utc);
-            await store.RecordAsync(user.Key, teamKey, WorkTimeDay.Of(slotStart, options.TimeZone ?? TimeZoneInfo.Utc), slotStart, minutes);
+            await workTimeStore.RecordAsync(user.Key, teamKey, WorkTimeDay.Of(slotStart, workTime.TimeZone ?? TimeZoneInfo.Utc), slotStart, minutes);
         }
         catch (Exception ex)
         {
