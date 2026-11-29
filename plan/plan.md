@@ -15,8 +15,10 @@
 - **Old documents fall back to `SignedInAt`.** The MongoDB entity's `StartedAt` is nullable, and a missing value
   reads as `SignedInAt`. That is never later than when the session really started, so a new session beats an
   old one that started earlier, and old sessions compare among themselves exactly as before. No migration.
-- **Minor release, 4.10.** Adding a public property is additive API. `MAJOR_MINOR` goes to `4.10` in the
-  workflow.
+- **Minor release.** Adding a public property is additive API. Planned as 4.10, but 4.10.0 went out from
+  #579's merge first. Rebased onto master (2026-11-29), which already has `MAJOR_MINOR` 4.11 for #580, #583
+  and #584 and whose 4.11.0 release run is still waiting, so this ships in 4.11.0 with them. The branch's own
+  `build: version 4.10` and `chore(deps)` commits were dropped by the rebase, as master already had both.
 - **Packages:** HtmlSanitizer 11.0.26 → 11.0.74 (on net8.0+ it now needs AngleSharp 1.11.0, which we already
   have, and AngleSharp.Css 1.6.0) and `MsExtensionsAiVersion` 10.11.0 → 10.11.1 on net10.0. Everything else
   `dotnet outdated` lists stays under a recorded hold: 11.x Microsoft/System packages on net10.0 (per-framework
@@ -42,7 +44,9 @@
 - [x] 4. Docs: implementation guide session limits, README, `MAJOR_MINOR` 4.10.
       Done: the session-limits bullet says newer means started later and a max age still counts from `auth_time`;
       the README line too; `build: version 4.10` as its own commit.
-- [~] 5. Full test suite, push the branch for testing.
+- [x] 5. Full test suite, push the branch for testing. Push approved 2026-11-29 ("lets push #571 and create a pr").
+      After the rebase onto master: 17,634 tests, two failures, both the Anthropic factory's known timeouts under
+      load (one per framework); the project alone passes 34 of 34. Close-out `dotnet outdated`: holds only.
       17,428 tests on net10.0 and net11.0, 24 new: all pass but
       `SupportAssistantLimitViewTests.ATeamLimitOfNone_IsKeptAsNone_WhenEdited` on net11.0, which fails now and then
       under parallel load (known since #574), passes alone 5 of 5 and passed in the step 0 run. No new warnings.

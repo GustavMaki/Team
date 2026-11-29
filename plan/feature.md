@@ -1,7 +1,7 @@
 # Feature: single-session mode decides "newest" by when the session started
 
-GitHub issue: #571. Branch: `fix/single-session-newest-by-start`. Minor release (4.10): one additive public
-property on `UserSession` and on `UserSessionEntity`.
+GitHub issue: #571. Branch: `fix/single-session-newest-by-start`. Minor release (planned as 4.10, ships in
+4.11.0): one additive public property on `UserSession` and on `UserSessionEntity`.
 
 ## Goal
 
