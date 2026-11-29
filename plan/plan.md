@@ -15,9 +15,12 @@ Branch: `feature/no-access-switch-and-members-header` (from master `bfdc9665`, a
 - [x] 5. Tests (bUnit): switch default and left out, with a remembered "hide"; header defaults, each option alone,
       both off, `ShowHeader = false` still wins, `TeamComponent`'s header unchanged. Done: `TeamPagePartsTests`, 18
       tests; with the members-view and access-filter suites, 46 green on net10.0.
-- [~] 6. Docs (`docs:` commit): implementation guide, Blazor README.
-- [ ] 7. Version: stays 4.11 (master already has it), so no `build:` commit.
-- [ ] 8. Full suite on net10.0 and net11.0.
+- [x] 6. Docs (`docs:` commit): implementation guide (no-access switch paragraph, one-team page paragraph,
+      parameter table), Blazor README.
+- [x] 7. Version: stays 4.11 (master already has it), so no `build:` commit.
+- [x] 8. Full suite on net10.0 and net11.0: 17,610 tests, one failure, `AnthropicChatClientFactoryTests.AKeyThatMayUseNoModel_IsSaidSo`
+      ("did not answer in time" under load, net10.0). It passes alone (34/34). The same class timed out in #580's full
+      run too; unrelated to this change.
 
 ## Decisions
 
@@ -28,4 +31,5 @@ Branch: `feature/no-access-switch-and-members-header` (from master `bfdc9665`, a
 
 ## Last session
 
-Plan written; waiting for confirmation before any code.
+All steps done and committed; not pushed. Waiting for the user to approve the push, then the close-out (NuGet
+re-check, archive `feature.md`, remove `plan/`) and the PR.
