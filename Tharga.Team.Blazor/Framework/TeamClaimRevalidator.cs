@@ -53,14 +53,7 @@ internal sealed class TeamClaimRevalidator
             var freshMembership = await _membershipClaimsBuilder.BuildAsync(principal, teamKey, recordActivity: false);
 
             // System scopes are not team-derived; they are kept regardless and excluded from the comparison.
-            // Computed from the caller's app roles only (excluding the team roles enrichment added), mirroring
-            // the transformation, which evaluates system scopes before any team role is present.
-            var appRoles = principal.Claims
-                .Where(c => c.Type == ClaimTypes.Role && !IsTeamRole(c.Value))
-                .Select(c => c.Value)
-                .ToArray();
-            var systemScopes = _systemRoleRegistry?.GetScopesForRoles(appRoles)?.ToHashSet(StringComparer.Ordinal)
-                               ?? new HashSet<string>(StringComparer.Ordinal);
+            var systemScopes = TeamDerivedClaims.SystemScopesOf(principal, _systemRoleRegistry);
 
             var newIdentity = new ClaimsIdentity(
                 identity.Claims.Where(c => !IsMembershipClaim(c, systemScopes)),
@@ -99,21 +92,7 @@ internal sealed class TeamClaimRevalidator
         }
     }
 
-    /// <summary>
-    /// A claim added by team enrichment (as opposed to an app/identity claim): the team key, access level,
-    /// member key, a team role (<see cref="Roles.TeamMember"/> or <c>Team{AccessLevel}</c>), or a team
-    /// scope. Scope claims whose value is a system scope are excluded — those are team-independent.
-    /// </summary>
-    private static bool IsMembershipClaim(Claim claim, HashSet<string> systemScopes)
-    {
-        if (claim.Type is TeamClaimTypes.TeamKey or TeamClaimTypes.AccessLevel or TeamClaimTypes.MemberKey)
-            return true;
-        if (claim.Type == TeamClaimTypes.Scope)
-            return !systemScopes.Contains(claim.Value);
-        if (claim.Type == ClaimTypes.Role)
-            return IsTeamRole(claim.Value);
-        return false;
-    }
+    private static bool IsMembershipClaim(Claim claim, IReadOnlySet<string> systemScopes) => TeamDerivedClaims.IsTeamDerived(claim, systemScopes);
 
     /// <summary>
     /// The simulation the caller currently has active, read from the marker claim the HTTP-side
@@ -130,8 +109,6 @@ internal sealed class TeamClaimRevalidator
     /// </remarks>
     private static AccessSimulation ActiveSimulation(ClaimsPrincipal principal, string teamKey)
         => AccessSimulationCookie.ReadForTeam(principal.FindFirst(AccessSimulationCookie.ClaimType)?.Value, teamKey);
-
-    private static bool IsTeamRole(string value) => TeamRoleNames.IsTeamDerived(value);
 
     private static HashSet<string> KeySet(IEnumerable<Claim> claims)
         => claims.Select(c => c.Type + "\0" + c.Value).ToHashSet(StringComparer.Ordinal);
