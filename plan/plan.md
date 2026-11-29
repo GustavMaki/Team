@@ -22,11 +22,15 @@ Branch: `fix/duplicate-user-identity` (from master `b26e688e`).
 ## Steps
 
 - [x] 0. NuGet update: holds only, nothing to apply.
-- [ ] 1. Confirm this plan.
-- [ ] 2. `CreateOnGet` on the 23 collections with a unique index. Test: every `DiskRepositoryCollectionBase`
+- [x] 1. Confirm this plan. Confirmed ("go"), decisions as written.
+- [x] 2. `CreateOnGet` on the 23 collections with a unique index. Test: every `DiskRepositoryCollectionBase`
       subclass in `Tharga.Team.MongoDB` and `Tharga.Team.Service` that declares a unique index reports
       `CreateOnGet`.
-- [ ] 3. `UserRepository.GetAsync(identity)`: none, one, several (oldest, one error per identity). Tests on the
+      Done: 24 classes in 23 files (`UserNoticePreferenceCollection.cs` holds two). `UniqueIndexCreateStrategyTests`
+      in both test projects, since `Tharga.Team.MongoDB.Tests` does not reference the service assembly; the MongoDB one
+      also checks a host's subclass of the user collection. Removing the override from the user and API key collections
+      fails both, as it should.
+- [~] 3. `UserRepository.GetAsync(identity)`: none, one, several (oldest, one error per identity). Tests on the
       repository, and `GetUserAsync` with duplicates returning the oldest instead of throwing. The race tests stay
       green.
 - [ ] 4. Startup check for the user collection: touches it, logs a failed `Identity` index, guards everything.

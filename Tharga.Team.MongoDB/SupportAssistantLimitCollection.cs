@@ -4,6 +4,7 @@ using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
 using Tharga.MongoDB;
+using Tharga.MongoDB.Configuration;
 using Tharga.MongoDB.Disk;
 
 namespace Tharga.Team.MongoDB;
@@ -43,6 +44,9 @@ public class SupportAssistantLimitCollection : DiskRepositoryCollectionBase<Supp
     }
 
     public override string CollectionName => _collectionName;
+
+    /// <summary>Created on first access, so its unique index exists before anything writes to it (Tharga/Team#587).</summary>
+    public override CreateStrategy CreateCollectionStrategy => CreateStrategy.CreateOnGet;
 
     public override IEnumerable<CreateIndexModel<SupportAssistantLimitEntity>> Indices =>
     [

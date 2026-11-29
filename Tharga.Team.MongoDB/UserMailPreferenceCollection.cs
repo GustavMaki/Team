@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using Tharga.MongoDB;
+using Tharga.MongoDB.Configuration;
 using Tharga.MongoDB.Disk;
 
 namespace Tharga.Team.MongoDB;
@@ -40,6 +41,9 @@ public class UserMailPreferenceCollection : DiskRepositoryCollectionBase<UserMai
 
     /// <inheritdoc />
     public override string CollectionName => _collectionName;
+
+    /// <summary>Created on first access, so its unique index exists before anything writes to it (Tharga/Team#587).</summary>
+    public override CreateStrategy CreateCollectionStrategy => CreateStrategy.CreateOnGet;
 
     /// <inheritdoc />
     public override IEnumerable<CreateIndexModel<UserMailPreferenceEntity>> Indices =>

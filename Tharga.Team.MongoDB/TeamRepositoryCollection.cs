@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Tharga.MongoDB;
+using Tharga.MongoDB.Configuration;
 using Tharga.MongoDB.Disk;
 
 namespace Tharga.Team.MongoDB;
@@ -61,6 +62,9 @@ internal class TeamRepositoryCollection<TTeamEntity, TMember> : DiskRepositoryCo
             new BsonDocumentArrayFilterDefinition<BsonDocument>(new BsonDocument($"{OwnerIdentifier}.Key", currentOwnerKey)),
             new BsonDocumentArrayFilterDefinition<BsonDocument>(new BsonDocument($"{NewOwnerIdentifier}.Key", newOwnerKey)),
         ];
+
+    /// <summary>Created on first access, so its unique index exists before anything writes to it (Tharga/Team#587).</summary>
+    public override CreateStrategy CreateCollectionStrategy => CreateStrategy.CreateOnGet;
 
     public override IEnumerable<CreateIndexModel<TTeamEntity>> Indices =>
     [
