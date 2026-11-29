@@ -36,9 +36,13 @@ Branch: `fix/duplicate-user-identity` (from master `b26e688e`).
       Done: reads every row with the identity; several give the lowest `_id`. The error names the collection (from
       the concrete collection, else "user"), the count, the identity and the key kept, once per process per identity.
       The repository takes an optional logger. `UserRepositoryDuplicateIdentityTests`, 7 tests; MongoDB tests 661/661.
-- [~] 4. Startup check for the user collection: touches it, logs a failed `Identity` index, guards everything.
+- [x] 4. Startup check for the user collection: touches it, logs a failed `Identity` index, guards everything.
       Registered only with the user repository. Tests in the style of `SupportCollectionWarmUpTests`.
-- [ ] 5. Docs (`docs:` commit): implementation guide, the user repository section (collection created on first
+      Done: `UserCollectionCheck<TUserEntity>`, a singleton hosted service with its own scope and a background task. It
+      opens the collection with a read that matches nothing (`FirstOrDefault`, so duplicates cannot make it throw),
+      then logs each failed index as an error, the `Identity` one saying to remove the extra rows. Anything thrown is
+      logged at debug. `UserCollectionCheckTests`, 9 tests; MongoDB tests 670/670.
+- [~] 5. Docs (`docs:` commit): implementation guide, the user repository section (collection created on first
       access, duplicates and the error to look for); README if it covers the user collection.
 - [ ] 6. Full test suite on net10.0 and net11.0.
 
