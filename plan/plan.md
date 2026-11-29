@@ -42,10 +42,17 @@ Branch: `fix/duplicate-user-identity` (from master `b26e688e`).
       opens the collection with a read that matches nothing (`FirstOrDefault`, so duplicates cannot make it throw),
       then logs each failed index as an error, the `Identity` one saying to remove the extra rows. Anything thrown is
       logged at debug. `UserCollectionCheckTests`, 9 tests; MongoDB tests 670/670.
-- [~] 5. Docs (`docs:` commit): implementation guide, the user repository section (collection created on first
+- [x] 5. Docs (`docs:` commit): implementation guide, the user repository section (collection created on first
       access, duplicates and the error to look for); README if it covers the user collection.
-- [ ] 6. Full test suite on net10.0 and net11.0.
+      Done: a "One user per identity" section in the guide, before "Members with no access level"; a paragraph under
+      the MongoDB README's "Adding per-deployment User indices", where a subclass is shown. The root README does not
+      cover the user collection.
+- [x] 6. Full test suite on net10.0 and net11.0.
+      17,680 tests, two failures: the Anthropic factory's known timeouts under load; that project alone passes 34 of
+      34. No new warnings (the six CS1574 are the existing ones in the Blazor support views).
 
 ## Last session
 
-2026-11-29: branch created, NuGet checked, plan written. Next: confirm the plan, then step 2.
+2026-11-29: plan confirmed, steps 2-6 done and committed, not pushed. Next: push on approval, then the close-out
+(NuGet re-check, archive `feature.md`, remove `plan/`) and the PR. Not tried against a real MongoDB: the first-access
+creation follows from Tharga.MongoDB's code (2.21.1), not from a run.
