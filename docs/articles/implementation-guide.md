@@ -1252,6 +1252,62 @@ public class TeamHub(ITeamGrantService grants) : Hub
 
 `AddThargaTeamBlazor` registers it. Register your own `ITeamGrantService` first to replace it.
 
+### Behind Azure SignalR Service
+
+Azure SignalR Service copies every claim of the user into the access token it issues each client, and refuses a token
+longer than 4 KB. The app server then rebuilds the user of every connection, the Blazor circuit's included, from that
+token alone: it sees no cookie and runs no claims transformation. The toolkit issues one claim per team scope and per
+system scope, so a user holding many of them fails to negotiate with *"AccessToken must not be longer than 4K"*, and the
+page stays blank.
+
+Hand the service `TeamClaims.ForTransport` (as of 4.14):
+
+```csharp
+builder.Services.AddSignalR().AddAzureSignalR(o =>
+{
+    o.ClaimsProvider = context => TeamClaims.ForTransport(context.User);
+});
+```
+
+- **What travels** is what the user signed in with (their identity, their app roles, and what your
+  [claims enricher](#custom-claims-enricher) added), the selected team, the session and any
+  [access simulation](access-simulation.md) in force. What the toolkit derives from those is left out: team scopes,
+  system scopes, the access level, the member key and the team roles. The token no longer grows with how many scopes a
+  user holds; for a user with 150 team scopes and 40 system scopes it drops from about 5,900 characters to about 540.
+- **The circuit issues them again by itself**, when it starts, reconnects and resumes, through the same code an HTTP
+  request uses, so its user carries exactly the claims a request would give it. The authentication state provider
+  `AddThargaTeamBlazor` registers does this, with [claim revalidation](#team-claim-revalidation) on or off.
+- **It costs one claims build per connection**: the user, the membership and the team's custom roles, read through
+  `ITeamCache` (see [Claims-path caching](#step-7a-claims-path-caching-required-reading-for-multi-instance)). It records
+  no activity, and it reads nothing held in memory, so the instance that answered the negotiate request and the one
+  hosting the connection need share nothing beyond the store.
+- **Your enricher runs on the request, not again per connection.** The claims it adds travel in the token, so keep
+  them small.
+
+**Your own hubs** read the caller through `ITeamHubUser`. A hub connection's `Context.User` is the user the token
+carried, and it cannot be replaced once the connection is made, so it holds no team or system scopes:
+
+```csharp
+public class ReportsHub(ITeamHubUser hubUser) : Hub
+{
+    public async Task RunAsync()
+    {
+        var user = await hubUser.GetAsync(Context);
+        if (!TeamScopeGate.HasSystemScope(user, ReportScopes.Run))
+            throw new HubException("Not allowed.");
+    }
+}
+```
+
+It issues the claims once per connection and keeps them for it, so a change to the caller's access reaches a hub at
+its next connection. A caller that was not transported is returned as it is, so the hub works with or without Azure
+SignalR. `ITeamGrantService.HasTeamScopeAsync(Context.User, …)` needs no change: for a team the caller holds no claims
+for, it issues them, which is what it does for a transported caller.
+
+**Only with the toolkit's provider.** A host that registers its own `AuthenticationStateProvider` cannot use the
+filter, since nothing would issue the claims again. A transported user reaching a scope-gated service that way throws an
+`InvalidOperationException` saying so, rather than being refused as though it held nothing.
+
 ### Claims Enrichment
 
 Team, role, access level, and scope claims are automatically enriched on the `ClaimsPrincipal` when a team is selected. Tharga.Team provides two enrichment paths:

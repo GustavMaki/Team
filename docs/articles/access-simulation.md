@@ -222,7 +222,9 @@ the audience sees what a member of that team sees instead of the cross-team admi
 and the system scopes come back.
 
 - **Your team access is untouched**, including access that reaches you through consent rather than
-  membership, and including your access level. No level is applied, so nothing is clamped.
+  membership, and including your access level. No level is applied, so nothing is clamped. Before 4.14 access
+  through consent was lost at the circuit's next revalidation
+  ([#598](https://github.com/Tharga/Team/issues/598)); it now holds for as long as the demo does.
 - **Your system scopes and application roles go**, which is what removes the wider team list and the
   developer-only surfaces.
 - It is started from the **card on the profile page** — one button, no target to pick.
@@ -276,7 +278,7 @@ action was refused, or performed at a level below the one they hold:
 |-----|-------|
 | `simulation.active` | `true` |
 | `simulation.kind` | `User` for an unedited member pick · `Composed` for anything built in the dialog · `Demo` · and `Role`, `Scopes`, `AccessLevel` from earlier releases |
-| `simulation.target` | The member's name; for `Composed`, the parts joined with ` + ` — e.g. `Viewer + Editor + reports:export` |
+| `simulation.target` | The member's name; for `Composed`, the level and roles joined with ` + `, and a count of any scopes ticked beyond them — e.g. `Viewer + Editor + 1 scope` (before 4.14 the extra scopes were named) |
 
 **This covers entries written from an interactive component**, not only from a controller. A circuit has no
 `HttpContext` to read the caller from, so the toolkit publishes the circuit's principal for each inbound
@@ -293,6 +295,20 @@ thereafter — the same pattern the selected team uses, and necessary because a 
 **The cookie is not signed, and does not need to be.** The filter can only ever *remove* claims, so
 editing the cookie to name scopes you do not hold achieves nothing. That is why the guarantee is a
 property of the mechanism rather than of a calculation being correct.
+
+**The cookie names the target, not its scopes** (as of 4.14): the access level, the role names, and only the scopes
+ticked beyond what those grant. A demo names none. The scopes are resolved where claims are issued, the same way a
+member's are, so the cookie, and the claim it is carried in, stays the same size however far a role expands. That
+matters wherever claims are copied into a token, such as [behind Azure SignalR
+Service](implementation-guide.md#behind-azure-signalr-service) ([#596](https://github.com/Tharga/Team/issues/596)). A
+cookie written before 4.14, which listed every scope, keeps working unchanged. `AccessSimulationState.GetActiveAsync()`
+returns the simulation as the cookie records it, so its `Scopes` are only those named beyond the level and roles; the
+scopes actually kept are the caller's scope claims.
+
+**The app roles a simulation removes are kept aside**, under a claim type no authorization check reads, and put back
+whenever claims are issued again: by the in-circuit revalidation, for a check against another team, and behind Azure
+SignalR. Consent is resolved from app roles, so without them access that reaches you through consent would not survive
+those paths ([#598](https://github.com/Tharga/Team/issues/598)).
 
 **A simulation belongs to the team it was started in.** It records that team, and applies only while that
 team is selected; on any other team it is ignored and you see your real access there. While it is active,
