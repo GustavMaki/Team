@@ -47,11 +47,18 @@ internal static class AccessSimulationFilter
         }
     }
 
+    /// <remarks>
+    /// <b>A demo keeps every team scope</b> and carries none to compare against (Tharga/Team#596): its target is the
+    /// caller's own team access, so listing it only made the cookie grow with that access. Any other kind is expected
+    /// resolved (<see cref="AccessSimulationResolver.ResolveAsync"/>); an unresolved one can only remove too much.
+    /// </remarks>
     private static void ApplyTo(ClaimsIdentity identity, AccessSimulation simulation)
     {
-        var kept = new HashSet<string>(simulation.Scopes ?? [], StringComparer.OrdinalIgnoreCase);
-
-        RemoveWhere(identity, c => c.Type == TeamClaimTypes.Scope && !kept.Contains(c.Value));
+        if (simulation.Kind != AccessSimulationKind.Demo)
+        {
+            var kept = new HashSet<string>(simulation.Scopes ?? [], StringComparer.OrdinalIgnoreCase);
+            RemoveWhere(identity, c => c.Type == TeamClaimTypes.Scope && !kept.Contains(c.Value));
+        }
 
         if (simulation.DropSystemScopes)
             RemoveWhere(identity, c => c.Type == TeamClaimTypes.SystemScope);

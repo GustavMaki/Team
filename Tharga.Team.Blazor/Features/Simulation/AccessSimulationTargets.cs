@@ -53,6 +53,7 @@ internal static class AccessSimulationTargets
             Kind = AccessSimulationKind.Role,
             Label = roleName,
             Scopes = [.. scopes ?? []],
+            Roles = string.IsNullOrEmpty(roleName) ? [] : [roleName],
             DropSystemScopes = true,
             DropAppRoles = true
         };
@@ -87,8 +88,8 @@ internal static class AccessSimulationTargets
     /// Demo mode: the caller's own team access, with their system-wide access dropped.
     /// </summary>
     /// <remarks>
-    /// The one target that is not a *replacement*. The other four name someone else's access; this one
-    /// names the caller's own, so the intersection removes nothing team-side and the only thing that
+    /// The one target that is not a *replacement*. The others name someone else's access; this one
+    /// names the caller's own, so nothing is removed team-side and the only thing that
     /// changes is the system half — which is what <see cref="AccessSimulation.DropSystemScopes"/> and
     /// <see cref="AccessSimulation.DropAppRoles"/> already do for every kind.
     /// <para>
@@ -97,22 +98,17 @@ internal static class AccessSimulationTargets
     /// "show me exactly what an ordinary member of this team sees, minus my system privileges".
     /// </para>
     /// <para>
-    /// Recorded as <see cref="AccessSimulationKind.Scopes"/> rather than a kind of its own, so this adds no
-    /// public API. The consequence is that <c>simulation.kind</c> reads <c>Scopes</c> in the audit log;
-    /// <c>simulation.target</c> carries <see cref="DemoLabel"/>, which is what distinguishes a demo from a
-    /// hand-picked scope simulation.
+    /// <b>It carries no scopes.</b> <see cref="AccessSimulationKind.Demo"/> itself means "keep every team scope", which
+    /// <c>AccessSimulationFilter</c> honours. It used to list the caller's own scopes, so the cookie, and the claim
+    /// stamped from it, grew with the caller's access and a large role pushed an Azure SignalR access token past its
+    /// 4 KB limit (Tharga/Team#596).
     /// </para>
     /// </remarks>
-    /// <param name="ownTeamScopes">
-    /// The caller's own scopes on the selected team — <c>AccessSimulationState.GetOwnScopesAsync</c>.
-    /// Anything narrower would silently reduce their team access as well as their system access.
-    /// </param>
-    public static AccessSimulation FromDemo(IEnumerable<string> ownTeamScopes)
+    public static AccessSimulation FromDemo()
         => new()
         {
             Kind = AccessSimulationKind.Demo,
             Label = DemoLabel,
-            Scopes = [.. ownTeamScopes ?? []],
             DropSystemScopes = true,
             DropAppRoles = true
         };

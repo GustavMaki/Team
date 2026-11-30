@@ -36,9 +36,9 @@ public class AccessSimulationDemoModeTests
             new Claim(ClaimTypes.Role, $"Team{nameof(AccessLevel.Administrator)}")
         ], "Test");
 
-    private static ClaimsIdentity ApplyDemo(ClaimsIdentity identity, params string[] ownScopes)
+    private static ClaimsIdentity ApplyDemo(ClaimsIdentity identity, AccessSimulation demo = null)
     {
-        AccessSimulationFilter.Apply(new ClaimsPrincipal(identity), AccessSimulationTargets.FromDemo(ownScopes));
+        AccessSimulationFilter.Apply(new ClaimsPrincipal(identity), demo ?? AccessSimulationTargets.FromDemo());
         return identity;
     }
 
@@ -46,7 +46,7 @@ public class AccessSimulationDemoModeTests
     [Fact]
     public void Demo_DropsSystemScopes()
     {
-        var identity = ApplyDemo(DeveloperOnATeam(), TeamScope, OtherTeamScope);
+        var identity = ApplyDemo(DeveloperOnATeam());
 
         Assert.Empty(identity.FindAll(TeamClaimTypes.SystemScope));
     }
@@ -58,7 +58,7 @@ public class AccessSimulationDemoModeTests
     [Fact]
     public void Demo_DropsTheApplicationRole()
     {
-        var identity = ApplyDemo(DeveloperOnATeam(), TeamScope, OtherTeamScope);
+        var identity = ApplyDemo(DeveloperOnATeam());
 
         Assert.DoesNotContain(identity.FindAll(ClaimTypes.Role), c => c.Value == Roles.Developer);
     }
@@ -72,7 +72,7 @@ public class AccessSimulationDemoModeTests
     [Fact]
     public void Demo_KeepsEveryTeamScope()
     {
-        var identity = ApplyDemo(DeveloperOnATeam(), TeamScope, OtherTeamScope);
+        var identity = ApplyDemo(DeveloperOnATeam());
 
         var kept = identity.FindAll(TeamClaimTypes.Scope).Select(c => c.Value).ToArray();
         Assert.Contains(TeamScope, kept);
@@ -87,11 +87,11 @@ public class AccessSimulationDemoModeTests
     [Fact]
     public void Demo_LeavesTheTeamAccessLevelAlone()
     {
-        var identity = ApplyDemo(DeveloperOnATeam(), TeamScope, OtherTeamScope);
+        var identity = ApplyDemo(DeveloperOnATeam());
 
         Assert.Equal(nameof(AccessLevel.Administrator), identity.FindFirst(TeamClaimTypes.AccessLevel)?.Value);
         Assert.Contains(identity.FindAll(ClaimTypes.Role), c => c.Value == $"Team{nameof(AccessLevel.Administrator)}");
-        Assert.Null(AccessSimulationTargets.FromDemo([TeamScope]).AccessLevel);
+        Assert.Null(AccessSimulationTargets.FromDemo().AccessLevel);
     }
 
     /// <summary>
@@ -119,7 +119,7 @@ public class AccessSimulationDemoModeTests
             new Claim(ClaimTypes.Role, Roles.Developer)
         ], "Test");
 
-        ApplyDemo(identity, TeamScope);
+        ApplyDemo(identity);
 
         Assert.Contains(identity.FindAll(TeamClaimTypes.Scope), c => c.Value == TeamScope);
         Assert.DoesNotContain(identity.FindAll(ClaimTypes.Role), c => c.Value == Roles.Developer);
@@ -143,23 +143,23 @@ public class AccessSimulationDemoModeTests
     [Fact]
     public void Demo_IsRecordedAsItsOwnKind()
     {
-        var simulation = AccessSimulationTargets.FromDemo([TeamScope]);
+        var simulation = AccessSimulationTargets.FromDemo();
 
         Assert.Equal(AccessSimulationKind.Demo, simulation.Kind);
         Assert.Equal(AccessSimulationTargets.DemoLabel, simulation.Label);
     }
 
     /// <summary>
-    /// The de-escalation guarantee still holds. Demo mode names the caller's own scopes, so there is
-    /// nothing to escalate — but the filter only ever removes, and asserting that here means a future
-    /// change to <c>FromDemo</c> cannot turn it into a grant.
+    /// The de-escalation guarantee still holds. Demo mode names no scopes, so there is nothing to
+    /// escalate — but the filter only ever removes, and asserting that here, against a demo whose untrusted
+    /// cookie names a scope the caller does not hold, means a future change cannot turn it into a grant.
     /// </summary>
     [Fact]
     public void Demo_CannotAddAScopeTheCallerDoesNotHold()
     {
         var identity = DeveloperOnATeam();
 
-        ApplyDemo(identity, TeamScope, OtherTeamScope, "billing:manage");
+        ApplyDemo(identity, AccessSimulationTargets.FromDemo() with { Scopes = [TeamScope, "billing:manage"] });
 
         Assert.DoesNotContain(identity.FindAll(TeamClaimTypes.Scope), c => c.Value == "billing:manage");
     }

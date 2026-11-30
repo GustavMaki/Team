@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.Extensions.Options;
 using Tharga.Team;
+using Tharga.Team.Blazor.Features.Simulation;
 using Tharga.Team.Service;
 
 namespace Tharga.Team.Blazor.Framework;
@@ -85,4 +86,15 @@ internal sealed class TeamMembershipClaimsBuilder
 
         return claims;
     }
+
+    /// <summary>
+    /// The full target of <paramref name="simulation"/> in <paramref name="teamKey"/>, resolved through the same
+    /// composition as the caller's own grant (Tharga/Team#596). Null stays null.
+    /// </summary>
+    /// <remarks>
+    /// Here, beside the grant, so the HTTP transformation and the circuit's revalidation resolve a simulation exactly as
+    /// they resolve the caller, and cannot disagree about what it keeps.
+    /// </remarks>
+    public Task<AccessSimulation> ResolveSimulationAsync(AccessSimulation simulation, string teamKey)
+        => new AccessSimulationResolver(_resolver).ResolveAsync(simulation, teamKey);
 }

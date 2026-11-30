@@ -73,7 +73,7 @@ internal sealed class TeamClaimRevalidator
             // The rebuild above restores every claim an access simulation removed, so it is re-applied
             // here. Without this a simulation would expire on its own at the next interval -- silently,
             // and up to ClaimRevalidation.Interval after the caller started it.
-            AccessSimulationFilter.Apply(refreshed, ActiveSimulation(principal, teamKey));
+            AccessSimulationFilter.Apply(refreshed, await _membershipClaimsBuilder.ResolveSimulationAsync(ActiveSimulation(principal, teamKey), teamKey));
 
             // Compared *after* filtering, and against the same objects the filter mutated. Comparing the
             // unfiltered fresh claims against the caller's filtered current ones would differ on every

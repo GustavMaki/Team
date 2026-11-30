@@ -164,7 +164,7 @@ public class AccessSimulationDemoGateTests
     [Fact]
     public void TheDemoTargetIsItsOwnKind()
     {
-        var demo = AccessSimulationTargets.FromDemo(["orders:read"]);
+        var demo = AccessSimulationTargets.FromDemo();
 
         Assert.Equal(AccessSimulationKind.Demo, demo.Kind);
     }

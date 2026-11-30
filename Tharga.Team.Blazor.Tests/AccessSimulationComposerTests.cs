@@ -93,14 +93,25 @@ public class AccessSimulationComposerTests
         => Assert.Equal(AccessSimulationKind.Composed, Build(new SimulationSelection(AccessLevel.Viewer, [], [])).Kind);
 
     /// <summary>
-    /// Built from names only — the level, the roles and any scopes ticked beyond what they grant. The label is
-    /// recorded as <c>simulation.target</c> on audit entries, which must not depend on the operator's language.
+    /// Built from names only — the level and the roles — and a count of the scopes ticked beyond what they grant. The
+    /// label is recorded as <c>simulation.target</c> on audit entries, which must not depend on the operator's
+    /// language, and it travels in the cookie, so it must not grow with how many scopes were ticked (Tharga/Team#596).
     /// </summary>
     [Fact]
-    public void TheComposedLabel_NamesTheLevelRolesAndExtraScopes()
+    public void TheComposedLabel_NamesTheLevelAndRolesAndCountsExtraScopes()
         => Assert.Equal(
-            "Viewer + Editor + Support + reports:export",
+            "Viewer + Editor + Support + 1 scope",
             Build(new SimulationSelection(AccessLevel.Viewer, ["Editor", "Support"], ["orders:read", "reports:export"])).Label);
+
+    [Fact]
+    public void TheComposedLabel_CountsSeveralExtraScopes()
+        => Assert.Equal(
+            "Viewer + 2 scopes",
+            Build(new SimulationSelection(AccessLevel.Viewer, [], ["reports:export", "billing:read"])).Label);
+
+    [Fact]
+    public void TheComposedSimulation_RecordsTheRolesByName()
+        => Assert.Equal(["Editor", "Support"], Build(new SimulationSelection(AccessLevel.Viewer, ["Editor", "Support"], [])).Roles);
 
     [Fact]
     public void TheComposedLabel_ForNothingChosen_SaysSo()

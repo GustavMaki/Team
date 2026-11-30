@@ -65,11 +65,27 @@ public sealed record AccessSimulation
     /// The target's scopes. The caller keeps the ones they also hold and loses the rest.
     /// </summary>
     /// <remarks>
+    /// <b>The target is <see cref="AccessLevel"/>, <see cref="Roles"/> and these scopes together.</b> A simulation
+    /// read back from the cookie carries only the scopes it names beyond what its level and roles grant, so the
+    /// cookie does not grow with how far a role expands (Tharga/Team#596); the full set is resolved where claims
+    /// are issued. Resolving a full set again changes nothing, so either form is accepted here. A demo
+    /// (<see cref="AccessSimulationKind.Demo"/>) keeps every team scope the caller holds and carries none.
+    /// <para>
     /// <b>Record equality compares this by reference, not by content</b>, so two simulations carrying the
     /// same scopes are not equal. Nothing compares simulations today — the revalidator compares claims —
     /// but do not add an equality check on this type without fixing that first.
+    /// </para>
     /// </remarks>
     public IReadOnlyList<string> Scopes { get; init; } = [];
+
+    /// <summary>
+    /// The tenant roles the target holds. Their scopes are part of the target, resolved where claims are issued.
+    /// </summary>
+    /// <remarks>
+    /// Names rather than the scopes they grant, so the cookie stays the size of what was picked. A role the team no
+    /// longer defines resolves to nothing, which can only remove more.
+    /// </remarks>
+    public IReadOnlyList<string> Roles { get; init; } = [];
 
     /// <summary>
     /// The team the simulation was started in. It applies to that team and to no other.
@@ -88,6 +104,10 @@ public sealed record AccessSimulation
     /// <summary>
     /// The target's access level, when the target has one. Applied only if it is a de-escalation.
     /// </summary>
+    /// <remarks>
+    /// The scopes it grants are part of the target. With none, the target is its <see cref="Roles"/> and
+    /// <see cref="Scopes"/> alone, as <see cref="Tharga.Team.AccessLevel.Custom"/> would compose them.
+    /// </remarks>
     public AccessLevel? AccessLevel { get; init; }
 
     /// <summary>

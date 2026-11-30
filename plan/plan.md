@@ -6,28 +6,54 @@
   - Nothing to apply. Every newer package is a recorded hold: net10.0 `Microsoft.*`/`System.*`/`Microsoft.Extensions.AI*`
     stay on 10.x (.NET 11 rule), MailKit 5 (#469), Swashbuckle 11 on net10.0 (Microsoft.OpenApi 3), Serilog.AspNetCore 11
     in the sample (app stays on .NET 10), Roslyn 4.8 in the analyzer (oldest supported compiler). No `chore(deps)` commit.
-- [~] 1. Spike, which decides step 7: can a global hub filter replace the connection's user when it connects
-  (`IConnectionUserFeature`), and do Blazor's circuit start and reconnect take their user from it? Yes: one hook covers
-  circuits, reconnects, host hubs and hub-method `[Authorize]`. No: wrap the circuit provider's `SetAuthenticationState`
-  and give hubs an accessor. Record the outcome here.
+- [x] 1. Spike, which decides step 7: can a global hub filter replace the connection's user when it connects
+  (`IConnectionUserFeature`), and do Blazor's circuit start and reconnect take their user from it?
+  - **No hub filter.** `HubConnectionContext.User` reads `IConnectionUserFeature` once and caches it, and the handshake
+    reads it (user id provider) before any filter's `OnConnectedAsync`. Replacing the feature afterwards changes nothing.
+  - **The circuit provider is the hook.** `ComponentHub.StartCircuit`, `ConnectCircuit` and `ResumeCircuit` all pass
+    `Context.User` to `CircuitHost.SetCircuitUser`, which does `GetService<AuthenticationStateProvider>() as
+    IHostEnvironmentAuthenticationStateProvider` and calls `SetAuthenticationState`. Re-implementing that interface on our
+    provider catches start, reconnect and resume in one place; the library's own `SetAuthenticationState` calls on the
+    concrete type are unaffected. Source read on aspnetcore `release/10.0`.
+  - **Host hubs get an accessor** that rebuilds once per connection and caches it in `Context.Items`. A hub-method
+    `[Authorize]` policy on scopes cannot see the rebuilt claims; document that hubs authorize identity and check scopes
+    through the accessor or `ITeamGrantService` (which already rebuilds from the store when `TeamKey` is absent).
+  - Under Azure SignalR the connection's user is `ClientConnectionContext.User`, built from the service's open-connection
+    message, so the claims are exactly what the token carried.
 
 ### Phase A: #596, the simulation records its target
 
-- [ ] 2. `AccessSimulation` carries the target (access level, role names, hand-ticked scopes; demo keeps every team scope).
+- [x] 2. `AccessSimulation` carries the target (access level, role names, hand-ticked scopes; demo keeps every team scope).
   The claims path resolves it through `TeamGrantResolver.ResolveScopesAsync` before `AccessSimulationFilter`, which stays
   synchronous and subtractive. Old cookies read as before: their stored list plus the level's scopes is the same set.
-- [ ] 3. A composed label names the level and roles and counts the extra scopes.
-- [ ] 4. Tests: cookie size pins, old cookies, forged cookies cannot add, every kind resolves to the scopes it did before.
+  - New `AccessSimulation.Roles`; new internal `AccessSimulationResolver` (`CompactAsync` for the cookie, `ResolveAsync`
+    for claims). No level composes as `Custom`; named scopes are always kept. `StartAsync` compacts, so a host's own
+    simulation is compacted too. `TeamMembershipClaimsBuilder.ResolveSimulationAsync` serves both the transformation and
+    the revalidator. The filter keeps every team scope for a demo; `FromDemo()` takes nothing, so `StartDemoAsync` no
+    longer resolves the caller's grant.
+  - `TenantRoleService.GetEffectiveScopesAsync` no longer reads the team's custom roles when no role is named: saves a
+    read for every member without tenant roles, and keeps a simulation without roles read-free.
+  - `GetActiveAsync` returns the simulation as stored (its `Scopes` are the named extras); documented. Only `Kind` and
+    `Label` are read by the bar, card and indicator.
+- [x] 3. A composed label names the level and roles and counts the extra scopes ("Viewer + Editor + 1 scope"). The cookie
+  cuts any label to 120 characters.
+- [x] 4. Tests: `AccessSimulationTargetTests` (size pins for demo and role expansion, compact form, round trip per kind,
+  old cookies per kind, no level as `Custom`, forged target cannot add, demo keeps all, read counts), plus both claims paths
+  resolving a level-only cookie. Two test fakes moved from a mocked `IScopeRegistry` answering every level alike to a real
+  `ScopeRegistry`, since the simulation now resolves through it. Full suite 17,820 passed on net10.0 and net11.0.
 
 ### Phase B: #595, identity in transport, claims rebuilt on the server
 
-- [ ] 5. Extract the claims issuance core from `TeamServerClaimsTransformation` (enricher, system scopes, membership,
+- [~] 5. Extract the claims issuance core from `TeamServerClaimsTransformation` (enricher, system scopes, membership,
   simulation). The re-entrance guard on `team_id` stays in the transformation. Custom roles read once per build. Duplicate
   claims removed after the enricher, which the rebuild runs again.
 - [ ] 6. `TeamClaims.ForTransport(principal)`: keeps identity, app roles, `team_id`, session id and the simulation claim;
   drops team-derived claims and system scopes through `TeamDerivedClaims`; adds a marker claim.
-- [ ] 7. The rebuild hook from step 1. Runs only on marked principals, removes the marker, does not depend on
-  `ClaimRevalidation.Enabled`. A marked principal seen past the hook fails loudly.
+- [ ] 7. The rebuild hook from step 1: the circuit provider re-implements
+  `IHostEnvironmentAuthenticationStateProvider.SetAuthenticationState` and passes on a task that awaits the rebuild, in a
+  fresh scope as the revalidator does. A provider with the hook is registered for Blazor Server whether or not
+  `ClaimRevalidation.Enabled`. Host hubs get the per-connection accessor. Runs only on marked principals and removes the
+  marker. A marked principal seen past the hook fails loudly.
 - [ ] 8. `TeamClaimRevalidator` rebuilds system scopes from the roles when they are missing.
 - [ ] 9. Tests: HTTP-versus-rebuild equivalence matrix, second instance, read counting, 4 KB size guard.
 - [ ] 10. Count claims builds per page load; decide on skipping membership for the negotiate request.
@@ -50,8 +76,16 @@
 
 ## Last session
 
-2026-11-30: root cause analysed, plan agreed (one PR). Branch created, NuGet checked (nothing to apply). Next: step 1 spike.
+2026-11-30: root cause analysed, plan agreed (one PR). Branch created, NuGet checked (nothing to apply). Spike done (hook is
+the circuit provider). Phase A (#596) done and committed. Next: step 5, extract the claims issuance core.
 
 ## README changes needed at the end
 
 - `Tharga.Team.Blazor` README: Azure SignalR setup (`ClaimsProvider = ctx => TeamClaims.ForTransport(ctx.User)`).
+
+## Release-note items
+
+- The simulation cookie records the target, not its scopes; cookies written before keep working.
+- `AccessSimulationState.GetActiveAsync().Scopes` now holds only the scopes named beyond the level and roles.
+- A composed simulation's label counts extra scopes instead of naming them; new audit entries read that way.
+- `TenantRoleService` reads a team's custom roles only when a role is named.

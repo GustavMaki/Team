@@ -49,6 +49,9 @@ public class TenantRoleService : ITenantRoleService
                              : _scopeRegistry?.GetEffectiveScopes(accessLevel, roleNameList, overrideList, kind))
                          ??(overrideList?.Distinct().ToArray() ?? (IReadOnlyList<string>)[]);
 
+        // A custom role contributes only when it is named, so with no names the team's roles are not read at all.
+        if (roleNameList.Length == 0) return baseScopes.Distinct().ToList();
+
         var customRoles = await _teamService.GetTeamCustomRolesAsync(teamKey);
         var customScopes = customRoles
             .Where(r => roleNameList.Contains(r.Name))

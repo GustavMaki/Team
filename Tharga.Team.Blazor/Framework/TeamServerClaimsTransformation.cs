@@ -68,7 +68,7 @@ internal class TeamServerClaimsTransformation : IClaimsTransformation
         foreach (var claim in await _membershipClaimsBuilder.BuildAsync(principal, teamKey))
             AddClaimSafe(identity, claim.Type, claim.Value);
 
-        ApplySimulation(identity, httpContext, teamKey);
+        await ApplySimulationAsync(identity, httpContext, teamKey);
 
         return principal;
     }
@@ -89,8 +89,11 @@ internal class TeamServerClaimsTransformation : IClaimsTransformation
     /// Only a simulation started in <paramref name="teamKey"/> is applied or stamped. One started elsewhere is
     /// left out entirely, so the session does not report a simulation that is not in force (Tharga/Team#276).
     /// </para>
+    /// <para>
+    /// The cookie names the target, not its scopes (Tharga/Team#596), so it is resolved before the filter runs.
+    /// </para>
     /// </remarks>
-    private static void ApplySimulation(ClaimsIdentity identity, HttpContext httpContext, string teamKey)
+    private async Task ApplySimulationAsync(ClaimsIdentity identity, HttpContext httpContext, string teamKey)
     {
         if (!httpContext.Request.Cookies.TryGetValue(AccessSimulationCookie.Name, out var value)
             || string.IsNullOrEmpty(value))
@@ -100,7 +103,7 @@ internal class TeamServerClaimsTransformation : IClaimsTransformation
         if (simulation == null) return;
 
         AddClaimSafe(identity, AccessSimulationCookie.ClaimType, value);
-        AccessSimulationFilter.Apply(new ClaimsPrincipal(identity), simulation);
+        AccessSimulationFilter.Apply(new ClaimsPrincipal(identity), await _membershipClaimsBuilder.ResolveSimulationAsync(simulation, teamKey));
     }
 
     private static void AddClaimSafe(ClaimsIdentity identity, string type, string value)
