@@ -104,6 +104,21 @@ public class UserMailHistoryViewRenderTests : BunitContext
         _history.Verify(x => x.GetMineAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    /// <summary>Tharga/Team#559: a mail sent as sensitive says so, so the reader knows why its text is not there to read.</summary>
+    [Fact]
+    public void AMailSentAsSensitive_IsMarkedSo_AndOthersAreNot()
+    {
+        _history.Setup(x => x.GetMineAsync(null, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserMailHistoryPage { Items = [Item("1", "Your documents", UserMailKind.Mail, UserMailStatus.Sent) with { SensitiveBody = true }, Item("2", "Hello", UserMailKind.Mail, UserMailStatus.Sent)] });
+
+        var view = Render();
+
+        var badge = Assert.Single(view.FindAll("[data-sensitive]"));
+        Assert.Equal("1", badge.GetAttribute("data-sensitive"));
+        Assert.Equal(UserMailHistoryViewText.Sensitive.Default, badge.TextContent.Trim());
+        Assert.Equal(UserMailHistoryViewText.SensitiveHint.Default, badge.GetAttribute("title"));
+    }
+
     [Fact]
     public void ABouncedMail_SaysItWasNotDelivered_AndWhy()
     {

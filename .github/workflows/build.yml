@@ -40,7 +40,11 @@ env:
   #
   # 4.14: AccessSimulationState.GetActiveAsync().Scopes lists only the scopes named beyond the level and roles; with
   # claim revalidation off, the registered AuthenticationStateProvider is TeamServerAuthenticationStateProvider.
-  MAJOR_MINOR: '4.14'
+  #
+  # 4.15: UserMail.SensitiveBody (with IUserMailOutbox.PurgesSensitiveBody; an outbox that does not declare it refuses
+  # a sensitive mail) and the invitation mail is sent sensitive; ending one's other sessions audits each session ended
+  # (IUserSessionStore.EndOthersReturningAsync, AuthAuditEntries.OtherSessionEnded and OtherSessionsEnded).
+  MAJOR_MINOR: '4.15'
 
 permissions:
   contents: write

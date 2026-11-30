@@ -22,10 +22,18 @@
                             <span>@_text[SupportInReplyToText.To] @_content.Mail.Address</span>
                         }
                     </RadzenText>
-                    <RadzenButton Text="@(_open ? _text[SupportInReplyToText.Hide] : _text[SupportInReplyToText.Show])" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.ExtraSmall"
-                                  Click="Toggle" data-in-reply-toggle="@MailId" />
+                    @if (_content.Mail.SensitiveBody)
+                    {
+                        @* Sent as sensitive (Tharga/Team#559): there is no text to show, so no control that would open an empty panel. *@
+                        <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0" Style="font-style: italic;" data-in-reply-sensitive>@_text[SupportInReplyToText.TextNotKept]</RadzenText>
+                    }
+                    else
+                    {
+                        <RadzenButton Text="@(_open ? _text[SupportInReplyToText.Hide] : _text[SupportInReplyToText.Show])" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.ExtraSmall"
+                                      Click="Toggle" data-in-reply-toggle="@MailId" />
+                    }
                 </RadzenStack>
-                @if (_open)
+                @if (_open && !_content.Mail.SensitiveBody)
                 {
                     <div data-in-reply-body style="margin-top: 0.5rem;">
                         @if (!string.IsNullOrWhiteSpace(_content.BodyHtml))

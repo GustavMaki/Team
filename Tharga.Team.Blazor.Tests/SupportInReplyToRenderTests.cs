@@ -80,6 +80,21 @@ public class SupportInReplyToRenderTests : BunitContext
         Assert.Empty(view.FindAll("[data-in-reply-body]"));
     }
 
+    /// <summary>Tharga/Team#559: a mail sent as sensitive has no text to show, so the case says why and offers no button that would open nothing.</summary>
+    [Fact]
+    public void AMailSentAsSensitive_SaysItsTextIsNotKept_AndOffersNothingToOpen()
+    {
+        var sensitive = Sent(body: null);
+        _history.Setup(x => x.GetMailContentAsync(MailId, default)).ReturnsAsync(sensitive with { Mail = sensitive.Mail with { SensitiveBody = true } });
+
+        var view = Render();
+
+        Assert.Equal("Your invitation to Acme", view.Find("[data-in-reply-subject]").TextContent.Trim());
+        Assert.Equal(SupportInReplyToText.TextNotKept.Default, view.Find("[data-in-reply-sensitive]").TextContent.Trim());
+        Assert.Empty(view.FindAll("[data-in-reply-toggle]"));
+        Assert.Empty(view.FindAll("[data-in-reply-body]"));
+    }
+
     [Fact]
     public void AMailThatExpired_IsSaidToBeNoLongerKept()
     {

@@ -89,6 +89,10 @@ else
                             <RadzenDataGridColumn Title="@_text[UserMailLogViewText.ColumnSubject]">
                                 <Template Context="item">
                                     <span data-subject>@item.Subject</span>
+                                    @if (item.SensitiveBody)
+                                    {
+                                        <RadzenBadge Text="@_text[UserMailHistoryViewText.Sensitive]" BadgeStyle="BadgeStyle.Info" Variant="Variant.Outlined" title="@_text[UserMailHistoryViewText.SensitiveHint]" data-sensitive="@item.Id" />
+                                    }
                                     @if (!string.IsNullOrWhiteSpace(item.CaseId))
                                     {
                                         var caseHref = CaseHref?.Invoke(item);

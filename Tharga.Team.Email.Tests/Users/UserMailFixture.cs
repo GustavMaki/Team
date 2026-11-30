@@ -110,6 +110,9 @@ internal sealed class InMemoryUserMailOutbox : IUserMailOutbox
 
     public int BatchContentReads { get; private set; }
 
+    /// <summary>Whether it declares that it removes a sensitive mail's text when the mail is done, as the MongoDB outbox does; it does by default.</summary>
+    public bool PurgesSensitiveBody { get; set; } = true;
+
     public Task<string> AddBatchAsync(UserMailBatch batch, DateTime queuedAt, CancellationToken cancellationToken = default)
     {
         lock (_gate)
@@ -426,7 +429,9 @@ internal sealed class InMemoryUserMailOutbox : IUserMailOutbox
         CompletedAt = at,
         ClaimedBy = null,
         ClaimedUntil = null,
-        Mail = item.Mail with { Attachments = [.. item.Mail.Attachments.Select(x => x with { Content = null })] }
+        Mail = item.Mail.SensitiveBody
+            ? item.Mail with { Body = null, BodyHtml = null, Attachments = [.. item.Mail.Attachments.Select(x => x with { Content = null })] }
+            : item.Mail with { Attachments = [.. item.Mail.Attachments.Select(x => x with { Content = null })] }
     };
 
     private void Replace(UserMailItem item, UserMailItem with) => _items[_items.IndexOf(item)] = with;

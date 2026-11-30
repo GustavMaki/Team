@@ -102,7 +102,7 @@ public class UserMailLogStoreTests
         Assert.Contains("\"TeamKey\" : \"acme\"", rendered);
         Assert.Contains($"\"_id\" : {{ \"$lt\" : {{ \"$oid\" : \"{before}\" }} }}", rendered);
         Assert.Equal("{ \"_id\" : -1 }", Render(options.Sort));
-        Assert.Equal(["Attachments.Content", "Body", "BodyHtml"], BsonDocument.Parse(Render(options.Projection)).Names.Order());
+        Assert.Equal(["Attachments.Content", "Body", "BodyHtml", "SensitiveContent"], BsonDocument.Parse(Render(options.Projection)).Names.Order());
         Assert.Equal(51, options.Limit);
     }
 

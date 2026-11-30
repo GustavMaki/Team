@@ -152,6 +152,17 @@ public class UserMailLogViewRenderTests : BunitContext
         Assert.Empty(view.FindAll("[data-case] a"));
     }
 
+    /// <summary>Tharga/Team#559: the log says which mail was sent as sensitive, whose text it does not keep.</summary>
+    [Fact]
+    public void AMailSentAsSensitive_IsMarkedSo_AndOthersAreNot()
+    {
+        var view = RenderLog(new UserMailHistoryPage { Items = [Newsletter, Invitation with { SensitiveBody = true }, Welcome] });
+
+        var badge = Assert.Single(view.FindAll("[data-sensitive]"));
+        Assert.Equal(Invitation.Id, badge.GetAttribute("data-sensitive"));
+        Assert.Equal(UserMailHistoryViewText.Sensitive.Default, badge.TextContent.Trim());
+    }
+
     [Fact]
     public void EveryMail_IsListed_WithWhoItWasFor_ItsKindCategoryAndResult_AndTheTeam()
     {

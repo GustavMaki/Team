@@ -60,6 +60,12 @@ public static class UserMailHistoryViewText
     /// <summary>A mail the receiving server returned as undeliverable.</summary>
     public static readonly TextKey StatusBounced = new("team.userMail.history.status.bounced", "Not delivered");
 
+    /// <summary>Marks a mail sent as sensitive (<c>UserMail.SensitiveBody</c>), whose text is not kept once it is done.</summary>
+    public static readonly TextKey Sensitive = new("team.userMail.history.sensitive", "Sensitive");
+
+    /// <summary>Explains <see cref="Sensitive"/>, as its tooltip.</summary>
+    public static readonly TextKey SensitiveHint = new("team.userMail.history.sensitiveHint", "Its text is not kept once it is sent, and is never shown here.");
+
     /// <summary>The name of a kind of mail.</summary>
     public static TextKey For(UserMailKind kind) => kind switch
     {
@@ -86,6 +92,6 @@ public static class UserMailHistoryViewText
     public static readonly TextKey[] All =
     [
         Title, Explanation, Empty, ShowMore, NotPermitted, NoUser, To, KindMail, KindMessage, KindNotice, KindInvitation, KindContact, KindSupportAnswer, KindSupportReceipt,
-        StatusQueued, StatusSent, StatusSkipped, StatusFailed, StatusBounced
+        StatusQueued, StatusSent, StatusSkipped, StatusFailed, StatusBounced, Sensitive, SensitiveHint
     ];
 }

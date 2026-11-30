@@ -44,7 +44,10 @@ public interface IUserMailHistoryService
     Task<UserMailHistoryItem> GetMailAsync(string id, CancellationToken cancellationToken = default)
         => throw new NotSupportedException($"'{GetType().Name}' does not implement {nameof(GetMailAsync)}.");
 
-    /// <summary>One mail by its id with its text, as it was sent; null when there is no such mail, for instance because it has expired from the log.</summary>
+    /// <summary>
+    /// One mail by its id with its text, as it was sent; null when there is no such mail, for instance because it has expired from the log. A sensitive mail
+    /// (<see cref="UserMail.SensitiveBody"/>) is returned without its text, queued or done.
+    /// </summary>
     /// <remarks>
     /// Read by staff holding <see cref="SystemUserScopes.Manage"/> only, the same as the whole mail log, and never by the user the mail is for or the one who sent it: this
     /// shows what was written, which the other reads do not. Every read is audited with the mail's id and never an address, and a refusal is audited too. Used to show
@@ -61,10 +64,10 @@ public sealed record UserMailContent
     /// <summary>The mail as the log lists it: subject, status, addressee, when it was sent and who sent it.</summary>
     public required UserMailHistoryItem Mail { get; init; }
 
-    /// <summary>The text of the mail, after sanitizing; null when it was sent as HTML alone.</summary>
+    /// <summary>The text of the mail, after sanitizing; null when it was sent as HTML alone, or was sensitive (<see cref="UserMailHistoryItem.SensitiveBody"/>).</summary>
     public string Body { get; init; }
 
-    /// <summary>The HTML of the mail, after sanitizing; null when it was sent as text alone.</summary>
+    /// <summary>The HTML of the mail, after sanitizing; null when it was sent as text alone, or was sensitive.</summary>
     public string BodyHtml { get; init; }
 }
 
@@ -121,6 +124,9 @@ public sealed record UserMailHistoryItem
 
     /// <summary>The support case it is part of, or null.</summary>
     public string CaseId { get; init; }
+
+    /// <summary>Whether it was sent as sensitive (<see cref="UserMail.SensitiveBody"/>): its text is not kept once it is done, and never shown.</summary>
+    public bool SensitiveBody { get; init; }
 }
 
 /// <summary>One page of a user's mail history, newest first.</summary>

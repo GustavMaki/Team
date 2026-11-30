@@ -155,6 +155,9 @@ public sealed record UserMailDelivery
     /// <summary>The support case it is part of, or null.</summary>
     public string CaseId { get; init; }
 
+    /// <summary>Whether it was queued as sensitive (<see cref="UserMail.SensitiveBody"/>): its text is not kept once it is done, and never read back.</summary>
+    public bool SensitiveBody { get; init; }
+
     /// <summary>When it last changed, in UTC: when it was queued, sent, skipped, given up or reported bounced.</summary>
     public DateTime ChangedAt => BouncedAt ?? CompletedAt ?? QueuedAt;
 }

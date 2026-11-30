@@ -55,6 +55,32 @@ public class UserMailInvitationTests
         Assert.Equal(_fixture.Options.ReplyTo, sent.ReplyTo);
     }
 
+    /// <summary>Tharga/Team#559: the link lets whoever reads it join the team until it is used, so once the invitation went the log keeps that it did, not the link.</summary>
+    [Fact]
+    public async Task AnInvitation_IsSensitive_SoItsLinkIsNotKeptOnceItIsSent()
+    {
+        await Sender().SendInviteAsync(Invite());
+
+        var item = _fixture.Outbox.Single;
+        Assert.True(item.Mail.SensitiveBody);
+        Assert.Null(item.Mail.Body);
+        Assert.Null(item.Mail.BodyHtml);
+        Assert.Equal("You've been invited to join Alpha", item.Mail.Subject);
+        Assert.Contains(Link, Assert.Single(_fixture.Mail.Sent).Body);
+    }
+
+    [Fact]
+    public async Task AnOutboxThatCannotRemoveTheText_StillSendsTheInvitation_AsBefore()
+    {
+        _fixture.Outbox.PurgesSensitiveBody = false;
+
+        await Sender().SendInviteAsync(Invite());
+
+        Assert.Equal(UserMailStatus.Sent, _fixture.Outbox.Single.Status);
+        Assert.False(_fixture.Outbox.Single.Mail.SensitiveBody);
+        Assert.Contains(Link, _fixture.Outbox.Single.Mail.Body);
+    }
+
     [Fact]
     public async Task AnInvitationWithNoName_GreetsTheAddress()
     {
