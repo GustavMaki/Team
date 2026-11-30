@@ -321,6 +321,44 @@ Three more ways in:
 | `SendNowAsync(UserMail)` | Records the mail and makes **one attempt at once, never retried**, returning whether it went — for mail somebody is waiting on, as an invitation is. It takes no deduplication key |
 | An address alone | `RecipientAddress` (and `RecipientName`) with no user key, for somebody with no account yet. **Accepted only in a required category**, because nobody could opt out of it or unsubscribe |
 
+### Sensitive mail
+
+Set `SensitiveBody` on a mail whose body carries something that must not outlive the sending, such as a one-time link
+that opens documents:
+
+```csharp
+await mail.QueueAsync(new UserMail
+{
+    RecipientUserKey = userKey,
+    Category = UserMailCategories.ServiceKey,
+    Subject = "Your documents are ready",
+    BodyHtml = $"<p><a href=\"{link}\">Open your documents</a>. The link works once.</p>",
+    SensitiveBody = true
+}, cancellationToken);
+```
+
+- **Kept only while it waits.** The text, the HTML and the files' bytes are removed in the same write that records the
+  mail sent, skipped or given up. A mail waiting to be tried again keeps them. There is nothing to sweep and no extra
+  call: the write is made anyway.
+- **What is kept:** the recipient, category, subject, kind, team, status, reason, times, `Message-ID`, and the files'
+  names and sizes. **The subject is kept, so the secret must not be in it.**
+- **Never read back.** Only the sender that claims the mail reads its text. `IUserMailHistoryService.GetMailContentAsync`
+  returns none for it, queued or done. `UserMailDelivery.SensitiveBody` and `UserMailHistoryItem.SensitiveBody` say it
+  was sensitive, the mail log and the user's history mark it **Sensitive**, and a support case that answers it says its
+  text is not kept.
+- **Why, when mail is not private anyway:** the copy in the recipient's mailbox is theirs. The copy the application keeps
+  holds every recipient's links at once, for the retention period, where anyone who can read the database or a backup can
+  read them; once the mail is sent, nobody needs it.
+- **Not encrypted while it waits.** A mail waits seconds before it is sent, and the Data Protection key ring that would
+  encrypt it is kept in the same database (`PersistKeysToThargaMongo`), so encryption would not keep it from someone
+  who can read the database.
+- **An outbox that cannot remove it refuses it.** The MongoDB outbox can. An `IUserMailOutbox` of your own declares it
+  with `PurgesSensitiveBody`; one that does not makes queuing a sensitive mail throw `NotSupportedException`, rather than
+  keep the text for the retention period.
+- **A sensitive mail that was given up cannot be sent again from the log**, since its text is gone: queue it again, with
+  a fresh link.
+- **One mail to many (`UserMailBatch`) has no such flag.**
+
 ## Sending
 
 The sender runs on **every instance**. Each mail is claimed atomically for `Lease` (five minutes), counting the
@@ -569,6 +607,9 @@ With `AddThargaUserMail` registered, **invitations are sent as mail to users**:
 - **The text** is `team.userMail.invitation.subject` (`{0}` the team) and `team.userMail.invitation.body` (`{0}`
   the invited person, `{1}` the team, `{2}` the link), resolved through `ITextResolver`. It is text alone; with a
   [mail template](#the-mail-template) it also goes as HTML, its link clickable.
+- **Sensitive.** The link lets whoever reads it join the team until it is used, so once the invitation is sent the log
+  keeps that it went, not the link (see [Sensitive mail](#sensitive-mail)). With an `IUserMailOutbox` of your own that
+  cannot remove a mail's text, it is sent as before.
 - **A sender of your own is kept.** Anything registered as `ITeamEmailSender` other than the toolkit's SMTP
   sender — `AddEmailService<T>()`, for example — stays in place, whichever is registered first.
   `AddThargaEmailInvitations()` becomes unnecessary; registered as well, in either order, it is replaced.

@@ -35,7 +35,7 @@ both) — read through the repositories.
 | Collection (default name) | `ThargaTeamOptions` | Holds | Kept |
 |---|---|---|---|
 | `UserMailPreference` | `UserMailPreferenceCollectionName` | Users' mail choices that differ from a category's default | until changed back |
-| `UserMail` | `UserMailCollectionName` | Every queued mail and what became of it | `UserMailRetention` (90 days) after it completed |
+| `UserMail` | `UserMailCollectionName` | Every queued mail and what became of it; a sensitive mail's text and files only until it is done | `UserMailRetention` (90 days) after it completed |
 | `UserMailBatch` | `UserMailBatchCollectionName` | The content one mail to many users shares, stored once | `UserMailRetention` after its last mail completed |
 | `UserMessage` | `UserMessageCollectionName` | The log of messages staff sent | `UserMailRetention` after it was sent |
 | `UserNotice` | `UserNoticeCollectionName` | Raised notice occurrences until distributed | `UserNoticeRetention` (90 days) after |

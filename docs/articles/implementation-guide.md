@@ -1572,7 +1572,10 @@ builder.AddThargaTeam(o =>
 | `Sessions.CookieScheme` | `Cookies` | The cookie scheme the check is chained into. |
 
 **Audited** (feature `auth`): `signout` when a person signs out, `session-ended` with the reason in `session.reason`, and `session-superseded` for an
-older session a newer sign-in ended, with its team. None names the session id. **Cost**: one store read per session per cache window, one activity write
+older session a newer sign-in ended, with its team. Ending one's other sessions (`IUserSessionService.EndOtherSessionsAsync`, "sign out everywhere
+else") writes one `session-ended` entry, reason `Ended`, for each session it ended: the caller is the person who asked, and the team is the one the
+ended session was in. A host's own `IUserSessionStore` written before 4.15 cannot say which sessions it ended, so its sessions are still ended and one
+entry records how many, under `session.count`; implement `EndOthersReturningAsync` for one entry each. None names the session id. **Cost**: one store read per session per cache window, one activity write
 per session per interval, and the policy once per session and team per window. Each open circuit adds one timer, which costs nothing between wakes, and
 one store read per wake: at the warning, at the idle or max-age moment, and when it is told to look (an end for that person, another tab's signal while it
 is asking, a view arriving inside the warning window); "Yes" is one write and two reads. While the store answers nothing polls: with no limit a circuit

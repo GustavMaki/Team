@@ -7,23 +7,33 @@
   analyzer). Nothing to apply, so no `chore(deps)` commit.
 - [x] 2. Confirm the plan and the open decisions with the user. Decided 2026-12-01: purge on completion, no
   encryption while queued, invitation mail sensitive, one audit entry per ended session.
-- [~] 3. #569 store: new `IUserSessionStore` operation returning the sessions this call ended (default throws
+- [x] 3. #569 store: new `IUserSessionStore` operation returning the sessions this call ended (default throws
   `NotSupportedException`); Mongo implementation; Blazor test double; store tests (only this call's ends, concurrent
   calls end each once, the caller's own session untouched).
-- [ ] 4. #569 service: one `session-ended` entry per ended session (`AuthAuditEntries`), fallback to one entry with the
+  Done: `EndOthersReturningAsync` (one conditional end per session, as `EnterTeamExclusiveAsync`); 4 store tests.
+- [x] 4. #569 service: one `session-ended` entry per ended session (`AuthAuditEntries`), fallback to one entry with the
   count; tests (entries, none at zero, fallback, audit failure does not fail the call, announcement unchanged).
-- [ ] 5. #559 contracts: `UserMail.SensitiveBody`; flag on `UserMailDelivery` and `UserMailHistoryItem`; outbox capability.
-- [ ] 6. #559 Mongo outbox: sensitive text in its own sub-document, unset by every completing write; capability true;
+  Done: `AuthAuditEntries.OtherSessionEnded` (per session, team of the ended session, `user.key`) and
+  `OtherSessionsEnded` (count under `session.count`); fallback on `NotSupportedException`; 5 new service tests.
+- [x] 5. #559 contracts: `UserMail.SensitiveBody`; flag on `UserMailDelivery` and `UserMailHistoryItem`; outbox capability.
+  Done: `IUserMailOutbox.PurgesSensitiveBody` (default false).
+- [x] 6. #559 Mongo outbox: sensitive text in its own sub-document, unset by every completing write; capability true;
   tests (sent, skipped, failed, postponed keeps it, sent-now, stored-done, non-sensitive unchanged, the log projection).
-- [ ] 7. #559 queue and dispatcher: carry the flag; refuse on an outbox without the capability; in-memory test outbox
+  Done: `SensitiveContent` sub-document, unset by `CompleteAsync` and `SetOutcomeAsync`; `ToItem(withSensitiveContent)` true only
+  for a claim; pages exclude it; `UserMailSensitiveStoreTests` (12).
+- [x] 7. #559 queue and dispatcher: carry the flag; refuse on an outbox without the capability; in-memory test outbox
   mirrors the Mongo one; tests.
-- [ ] 8. #559 reads and views: `GetMailContentAsync` returns no sensitive body; mail log, user history and support
+  Done: the dispatcher needed no change (it sends the claimed item). Refusal is `NotSupportedException`, thrown, not
+  recorded (the cause is the host's outbox). `UserMailSensitiveTests` (11).
+- [x] 8. #559 reads and views: `GetMailContentAsync` returns no sensitive body; mail log, user history and support
   "in reply to" say the text was not kept; texts registered; tests.
-- [ ] 9. #559 the library's invitation mail marked sensitive; test.
-- [ ] 10. Version 4.15 in `build.yml`, with a comment naming the new members.
-- [ ] 11. Full suite, both targets.
-- [ ] 12. Docs: `user-mail.md` (a *Sensitive mail* section), the sessions part of the implementation guide, READMEs.
-- [ ] 13. Close-out: NuGet re-check, archive `feature.md` to the Plan directory `done/`, remove `plan/`, final commit
+  Done: a **Sensitive** badge in the log and history; the support panel says the text is not kept and has no button.
+- [x] 9. #559 the library's invitation mail marked sensitive; test.
+  Done: sensitive only when the outbox can purge, so a host's own outbox still sends invitations.
+- [x] 10. Version 4.15 in `build.yml`, with a comment naming the new members.
+- [x] 11. Full suite, both targets. 17,966 passed, 0 failed (2026-12-01).
+- [x] 12. Docs: `user-mail.md` (a *Sensitive mail* section), the sessions part of the implementation guide, READMEs.
+- [~] 13. Close-out: NuGet re-check, archive `feature.md` to the Plan directory `done/`, remove `plan/`, final commit
   `feat: sensitive mail and session-end audit complete`.
 
 ## Decisions
@@ -42,4 +52,4 @@
 ## Last session
 
 2026-11-30: branch created, code read, plan written.
-2026-12-01: decisions made (see above). Next: step 3.
+2026-12-01: decisions made (see above); steps 3 to 12 done. Next: close-out, then the PR (push needs the user's yes).
