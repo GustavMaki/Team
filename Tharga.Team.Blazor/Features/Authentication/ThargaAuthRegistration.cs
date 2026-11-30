@@ -131,7 +131,7 @@ public static class ThargaAuthRegistration
             if (options.PromptForAccount) properties.Items[PromptParameterName] = SelectAccountPrompt;
 
             await context.ChallengeAsync(OpenIdConnectDefaults.AuthenticationScheme, properties);
-        });
+        }).AllowAnonymous();
 
         app.MapGet(options.LogoutPath, async (HttpContext context) =>
         {
