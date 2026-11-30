@@ -50,16 +50,20 @@ internal sealed class TeamClaimRevalidator
             if (string.IsNullOrEmpty(teamKey))
                 return null;
 
-            var freshMembership = await _membershipClaimsBuilder.BuildAsync(principal, teamKey, recordActivity: false);
+            // Issued from the caller before any simulation: it removed their app roles, and consent is resolved from them.
+            var source = AccessSimulationFilter.RestoreRemovedRoles(principal);
+            var sourceIdentity = (ClaimsIdentity)source.Identity;
+
+            var freshMembership = await _membershipClaimsBuilder.BuildAsync(source, teamKey, recordActivity: false);
 
             // System scopes are not team-derived; they are kept regardless and excluded from the comparison.
-            var systemScopes = TeamDerivedClaims.SystemScopesOf(principal, _systemRoleRegistry);
+            var systemScopes = TeamDerivedClaims.SystemScopesOf(source, _systemRoleRegistry);
 
             var newIdentity = new ClaimsIdentity(
-                identity.Claims.Where(c => !IsMembershipClaim(c, systemScopes)),
-                identity.AuthenticationType,
-                identity.NameClaimType,
-                identity.RoleClaimType);
+                sourceIdentity.Claims.Where(c => !IsMembershipClaim(c, systemScopes)),
+                sourceIdentity.AuthenticationType,
+                sourceIdentity.NameClaimType,
+                sourceIdentity.RoleClaimType);
 
             foreach (var claim in freshMembership)
             {
@@ -67,7 +71,7 @@ internal sealed class TeamClaimRevalidator
                     newIdentity.AddClaim(new Claim(claim.Type, claim.Value));
             }
 
-            var others = principal.Identities.Where(i => !ReferenceEquals(i, identity));
+            var others = source.Identities.Where(i => !ReferenceEquals(i, sourceIdentity));
             var refreshed = new ClaimsPrincipal(new[] { newIdentity }.Concat(others));
 
             // The rebuild above restores every claim an access simulation removed, so it is re-applied

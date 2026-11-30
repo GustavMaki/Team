@@ -418,8 +418,9 @@ public sealed class AccessSimulationState
         var state = await _authenticationStateProvider.GetAuthenticationStateAsync();
         var user = await _userService.GetCurrentUserAsync(state.User);
 
+        // The real grant, so the roles a simulation removed count again: consent is resolved from them.
         return await new TeamGrantResolver(_teamService, _scopeRegistry, _tenantRoleService)
-            .ResolveAsync(state.User, user?.Key, teamKey, _consentAccessLevel);
+            .ResolveAsync(AccessSimulationFilter.RestoreRemovedRoles(state.User), user?.Key, teamKey, _consentAccessLevel);
     }
 
     /// <summary>

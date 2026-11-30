@@ -44,9 +44,29 @@
 
 ### Phase B: #595, identity in transport, claims rebuilt on the server
 
-- [~] 5. Extract the claims issuance core from `TeamServerClaimsTransformation` (enricher, system scopes, membership,
+- [x] 5. Extract the claims issuance core from `TeamServerClaimsTransformation` (enricher, system scopes, membership,
   simulation). The re-entrance guard on `team_id` stays in the transformation. Custom roles read once per build. Duplicate
   claims removed after the enricher, which the rebuild runs again.
+  - New internal `TeamClaimsIssuer` (`AddSystemScopes`, `AddTeamAsync`); the transformation keeps the guard, the enricher
+    and the cookie reads. Blazor tests green apart from the probe below.
+  - **Changed:** the rebuild does **not** run the host's `ITeamClaimsEnricher` again. It ran on the negotiate request and
+    its claims (app roles) survive the transport filter; running it again would duplicate claims and add the host's own
+    cost per connection. No dedupe step needed. Document: enricher claims travel in the token.
+  - Custom roles: the step-2 `TenantRoleService` change already skips the read when no role is named.
+- [x] **Finding, decided 2026-11-30 (user): option A, and its own GitHub issue closed by this PR.** Done:
+  `AccessSimulationFilter` records each removed app role as `tharga_simulation_removed_role` (read by nothing that
+  authorizes) and `RestoreRemovedRoles` turns them back into roles; used by the revalidator, `TeamGrantService`'s
+  other-team check and `AccessSimulationState`'s real-grant lookup, and by the rebuild in step 7. Tests in
+  `SimulationConsentReissueTests`, with a source guard that only the filter reads the record. Full suite 17,835 of 17,836;
+  the one, `SupportAssistantLimitViewTests.ATeamLimitOfNone_IsKeptAsNone_WhenEdited`, was cancelled under load and passes
+  alone (40/40), a known timing-sensitive file (`ee54208`). Issue text to be approved before posting.
+- Original finding: every simulation drops the caller's app roles, and consent
+  is resolved from app roles. The revalidator rebuilds team claims from the simulated principal, so a caller who reaches a
+  team **only through consent** loses that team access at the next revalidation (default 30 minutes) while any simulation is
+  active. Pinned by `SimulationConsentReissueTests.TheRevalidator_KeepsTheConsentedAccess` (fails today). #595's rebuild has
+  the same input, so under Azure SignalR it would fail at circuit start. Options: (A) the filter keeps dropped app roles
+  under their own claim type, read only when claims are re-issued; fixes both. (B) the transformation leaves the
+  pre-simulation roles in `HttpContext.Items` and `ForTransport(HttpContext)` puts them back into the token; fixes #595 only.
 - [ ] 6. `TeamClaims.ForTransport(principal)`: keeps identity, app roles, `team_id`, session id and the simulation claim;
   drops team-derived claims and system scopes through `TeamDerivedClaims`; adds a marker claim.
 - [ ] 7. The rebuild hook from step 1: the circuit provider re-implements
