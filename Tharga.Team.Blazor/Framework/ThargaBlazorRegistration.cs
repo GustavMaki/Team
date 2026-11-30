@@ -371,6 +371,18 @@ public static class ThargaBlazorRegistration
                 services.Replace(ServiceDescriptor.Scoped<IHostEnvironmentAuthenticationStateProvider>(
                     sp => sp.GetRequiredService<TeamRevalidatingAuthenticationStateProvider>()));
             }
+            else if (o.SkipAuthStateDecoration && wrapsServerProvider)
+            {
+                // Revalidation off: the framework's provider still has to issue a transported user's claims again (Tharga/Team#595).
+                // Only the provider is replaced: the circuit reaches it by casting, as it reaches the framework's, so the interface
+                // stays as the host registered it, or unregistered.
+                services.AddScoped<TeamServerAuthenticationStateProvider>();
+                services.Replace(ServiceDescriptor.Scoped<AuthenticationStateProvider>(
+                    sp => sp.GetRequiredService<TeamServerAuthenticationStateProvider>()));
+            }
+
+            // A host hub reads its caller through this: a hub connection's user cannot be replaced once connected (Tharga/Team#595).
+            services.TryAddScoped<ITeamHubUser, TeamHubUser>();
         }
 
         // Audit decorator for ITeamService — wrap when audit logging is configured. Uses deferred

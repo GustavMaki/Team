@@ -67,16 +67,32 @@
   the same input, so under Azure SignalR it would fail at circuit start. Options: (A) the filter keeps dropped app roles
   under their own claim type, read only when claims are re-issued; fixes both. (B) the transformation leaves the
   pre-simulation roles in `HttpContext.Items` and `ForTransport(HttpContext)` puts them back into the token; fixes #595 only.
-- [ ] 6. `TeamClaims.ForTransport(principal)`: keeps identity, app roles, `team_id`, session id and the simulation claim;
+- [x] 6. `TeamClaims.ForTransport(principal)`: keeps identity, app roles, `team_id`, session id and the simulation claim;
   drops team-derived claims and system scopes through `TeamDerivedClaims`; adds a marker claim.
-- [ ] 7. The rebuild hook from step 1: the circuit provider re-implements
+  - Public static `TeamClaims` in `Tharga.Team.Blazor.Framework`; marker `tharga_transported=identity`. Also keeps the
+    removed-role records and whatever the host's enricher added. Anonymous users pass through unmarked.
+- [x] 7. The rebuild hook from step 1: the circuit provider re-implements
   `IHostEnvironmentAuthenticationStateProvider.SetAuthenticationState` and passes on a task that awaits the rebuild, in a
   fresh scope as the revalidator does. A provider with the hook is registered for Blazor Server whether or not
   `ClaimRevalidation.Enabled`. Host hubs get the per-connection accessor. Runs only on marked principals and removes the
   marker. A marked principal seen past the hook fails loudly.
-- [ ] 8. `TeamClaimRevalidator` rebuilds system scopes from the roles when they are missing.
-- [ ] 9. Tests: HTTP-versus-rebuild equivalence matrix, second instance, read counting, 4 KB size guard.
-- [ ] 10. Count claims builds per page load; decide on skipping membership for the negotiate request.
+  - Internal `TransportedClaims` (`RebuildAsync`, `WhenRebuilt`): restores removed roles, `AddSystemScopes`, `AddTeamAsync`
+    with `recordActivity: false`; an unmarked state is passed on as the same task. Hooked into
+    `TeamRevalidatingAuthenticationStateProvider` and the new `TeamServerAuthenticationStateProvider` (revalidation off;
+    only `AuthenticationStateProvider` is replaced, since the circuit reaches it by cast and `SessionCircuit` relies on the
+    interface staying unregistered). Public `ITeamHubUser` (rebuilds once per connection, kept in `Context.Items`).
+    `BlazorTeamPrincipalAccessor` throws `TransportedClaims.NotRebuiltMessage` for a marked circuit principal.
+- [x] 8. Not needed: every user a circuit receives passes the hook, so the revalidator only ever sees issued principals. The
+  revalidator keeping system scopes rather than rebuilding them after a deploy changes the role mapping is pre-existing and
+  separate.
+- [x] 9. Tests: `TransportedClaimsTests` (HTTP-versus-rebuild for member, consent, suspended, left, no team, demo, demo by
+  consent, level, role; second instance; no marker after; size guard; anonymous; no reads and same task when not
+  transported; both providers; hub user once per connection; loud failure). Wiring: revalidation off registers
+  `TeamServerAuthenticationStateProvider`, hub user both ways. Measured on 150 team and 40 system scopes: Owner 5,880 to
+  540 characters, demo 4,915 to 739, level simulation 6,138 to 800; demo cookie 156 whatever is held. Full suite 17,884.
+- [x] 10. By construction: one claims build per connection, only for marked principals, three point reads through
+  `ITeamCache`, no activity write. Skipping membership on the negotiate request is not taken: it would save one cached build
+  per connection at the cost of a path-specific branch. Revisit if step 12 shows the cost matters.
 - [ ] 11. Docs: Azure SignalR section in `docs/articles/implementation-guide.md` next to *Checking a team other than the
   selected one (hubs and multiple tabs)*, README, XML docs.
 - [ ] 12. Verify on a real Azure SignalR instance with two app instances (free tier). Needs the user's subscription, or the
@@ -97,7 +113,9 @@
 ## Last session
 
 2026-11-30: root cause analysed, plan agreed (one PR). Branch created, NuGet checked (nothing to apply). Spike done (hook is
-the circuit provider). Phase A (#596) done and committed. Next: step 5, extract the claims issuance core.
+the circuit provider). Phase A (#596) done. Step 5 done, and the pre-existing consent bug found and fixed (option A). Steps
+6 to 10 done. Next: post the consent bug's issue once its text is approved, step 11 docs, step 12 verification on a real
+Azure SignalR instance (needs the user's subscription), then close-out.
 
 ## README changes needed at the end
 
@@ -109,3 +127,9 @@ the circuit provider). Phase A (#596) done and committed. Next: step 5, extract 
 - `AccessSimulationState.GetActiveAsync().Scopes` now holds only the scopes named beyond the level and roles.
 - A composed simulation's label counts extra scopes instead of naming them; new audit entries read that way.
 - `TenantRoleService` reads a team's custom roles only when a role is named.
+- New: `TeamClaims.ForTransport` for Azure SignalR's `ClaimsProvider`; circuits issue the claims again on their own; host
+  hubs read the caller through `ITeamHubUser`.
+- With claim revalidation off, the registered provider is `TeamServerAuthenticationStateProvider` (the framework's, plus
+  the rebuild).
+- Fixed: a caller with consent-only access kept the team while simulating only until the next revalidation.
+- The host's `ITeamClaimsEnricher` runs on the request, not again per connection; its claims travel in the token.

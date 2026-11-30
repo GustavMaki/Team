@@ -14,8 +14,17 @@ namespace Tharga.Team.Blazor.Framework;
 /// keeps both the UI and service-layer authorization (which reads the auth state when no HttpContext
 /// exists) from acting on frozen claims.
 /// </summary>
-internal sealed class TeamRevalidatingAuthenticationStateProvider : RevalidatingServerAuthenticationStateProvider
+/// <remarks>
+/// <b>It also issues the claims of a transported user again</b> (Tharga/Team#595). Blazor hands a circuit its user through
+/// <see cref="IHostEnvironmentAuthenticationStateProvider.SetAuthenticationState"/> when it starts, reconnects and resumes
+/// (<c>CircuitHost.SetCircuitUser</c>), so that interface is re-implemented here and every user arriving that way passes
+/// through <see cref="TransportedClaims.WhenRebuilt"/>. The library's own calls on this type are not affected.
+/// </remarks>
+internal sealed class TeamRevalidatingAuthenticationStateProvider : RevalidatingServerAuthenticationStateProvider, IHostEnvironmentAuthenticationStateProvider
 {
+    void IHostEnvironmentAuthenticationStateProvider.SetAuthenticationState(Task<AuthenticationState> authenticationStateTask)
+        => SetAuthenticationState(TransportedClaims.WhenRebuilt(authenticationStateTask, _scopeFactory));
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeSpan _interval;
 
