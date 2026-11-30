@@ -62,15 +62,24 @@ public class AccessSimulationReachesBothPathsTests
         userService.Setup(x => x.GetCurrentUserAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<bool>()))
             .ReturnsAsync(Mock.Of<IUser>(u => u.Key == UserKey));
 
-        var scopeRegistry = new Mock<IScopeRegistry>();
-        scopeRegistry.Setup(x => x.GetEffectiveScopes(It.IsAny<AccessLevel>(), It.IsAny<IEnumerable<string>>(), It.IsAny<IEnumerable<string>>()))
-            .Returns(["orders:read", "orders:write", "billing:manage"]);
-
         return new TeamMembershipClaimsBuilder(
             teamService.Object,
             userService.Object,
             Options.Create(new ThargaBlazorOptions()),
-            scopeRegistry.Object);
+            OwnerHoldsAllThree());
+    }
+
+    /// <summary>
+    /// A real registry rather than a mock answering every level alike: the simulation is resolved through it too
+    /// (Tharga/Team#596), and a scope list composes at <see cref="AccessLevel.Custom"/>, which grants nothing of its own.
+    /// </summary>
+    internal static ScopeRegistry OwnerHoldsAllThree()
+    {
+        var registry = new ScopeRegistry();
+        registry.Register("orders:read", AccessLevel.Viewer);
+        registry.Register("orders:write", AccessLevel.User);
+        registry.Register("billing:manage", AccessLevel.Owner);
+        return registry;
     }
 
     // --- path 1: the HTTP transformation ---
@@ -193,5 +202,47 @@ public class AccessSimulationReachesBothPathsTests
         ], "Test"));
 
         Assert.Null(await revalidator.TryRefreshAsync(principal));
+    }
+
+    // --- a cookie that names the target, not its scopes (Tharga/Team#596) ---
+
+    /// <summary>A level and nothing else: the cookie carries no scopes, and both paths resolve the level's own.</summary>
+    private static AccessSimulation UserLevelOnly()
+        => new() { Kind = AccessSimulationKind.AccessLevel, Label = nameof(AccessLevel.User), AccessLevel = AccessLevel.User, TeamKey = TeamKey };
+
+    [Fact]
+    public async Task TheHttpTransformation_ResolvesATargetNamedOnlyByItsLevel()
+    {
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers.Cookie =
+            $"{Constants.SelectedTeamKeyCookie}={TeamKey}; " +
+            $"{AccessSimulationCookie.Name}={AccessSimulationCookie.Write(UserLevelOnly())}";
+
+        var accessor = new Mock<IHttpContextAccessor>();
+        accessor.SetupGet(x => x.HttpContext).Returns(httpContext);
+
+        var result = await new TeamServerClaimsTransformation(accessor.Object, Builder())
+            .TransformAsync(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "alice")], "Test")));
+
+        Assert.Equal(["orders:read", "orders:write"], ScopesOf(result));
+        Assert.Equal(nameof(AccessLevel.User), result.FindFirst(TeamClaimTypes.AccessLevel)?.Value);
+    }
+
+    [Fact]
+    public async Task TheRevalidator_ResolvesATargetNamedOnlyByItsLevel()
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.NameIdentifier, "alice"),
+            new Claim(Constants.TeamKeyCookie, TeamKey),
+            new Claim(TeamClaimTypes.TeamKey, TeamKey),
+            new Claim(TeamClaimTypes.AccessLevel, nameof(AccessLevel.Owner)),
+            new Claim(TeamClaimTypes.Scope, "orders:read"),
+            new Claim(AccessSimulationCookie.ClaimType, AccessSimulationCookie.Write(UserLevelOnly()))
+        ], "Test"));
+
+        var refreshed = await new TeamClaimRevalidator(Builder()).TryRefreshAsync(principal);
+
+        Assert.Equal(["orders:read", "orders:write"], ScopesOf(refreshed ?? principal));
     }
 }

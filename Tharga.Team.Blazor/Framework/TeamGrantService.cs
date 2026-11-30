@@ -32,8 +32,13 @@ internal sealed class TeamGrantService(TeamMembershipClaimsBuilder builder, ISys
     /// <paramref name="caller"/> as they signed in, without what was issued for the team they have selected: those claims say nothing about another
     /// team, and a team role among them would otherwise match that team's consent.
     /// </summary>
+    /// <remarks>
+    /// The app roles a simulation removed are put back first. A simulation applies to the team it was started in only, and consent to another team is
+    /// resolved from those roles.
+    /// </remarks>
     private ClaimsPrincipal WithoutSelectedTeam(ClaimsPrincipal caller)
     {
+        caller = AccessSimulationFilter.RestoreRemovedRoles(caller);
         var systemScopes = TeamDerivedClaims.SystemScopesOf(caller, systemRoleRegistry);
 
         return new ClaimsPrincipal(caller.Identities.Select(identity => new ClaimsIdentity(

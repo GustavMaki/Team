@@ -32,6 +32,11 @@ public class BlazorTeamPrincipalAccessor(
             return httpContext.User;
 
         // Null when there is neither a request nor a circuit: nothing can name this caller.
-        return await CircuitPrincipal.GetUserOrNullAsync(authenticationStateProvider);
+        var principal = await CircuitPrincipal.GetUserOrNullAsync(authenticationStateProvider);
+
+        // Loud rather than a refusal that reads as "no access": the claims were left out for transport and never issued again (Tharga/Team#595).
+        if (TeamClaims.IsTransported(principal)) throw new InvalidOperationException(TransportedClaims.NotRebuiltMessage);
+
+        return principal;
     }
 }

@@ -68,10 +68,21 @@ internal static class AccessSimulationCookie
             : null;
     }
 
+    /// <summary>The longest label written. A label is shown and audited, never resolved, so it need not grow with the target.</summary>
+    public const int MaxLabelLength = 120;
+
     /// <summary>Serializes a simulation for storage. Null clears it.</summary>
+    /// <remarks>
+    /// Pass it compacted (<see cref="AccessSimulationResolver.CompactAsync"/>), so the value holds the target rather than
+    /// its resolved scopes (Tharga/Team#596). A demo's scopes and roles are never written, whatever is passed, and the
+    /// label is cut to <see cref="MaxLabelLength"/>.
+    /// </remarks>
     public static string Write(AccessSimulation simulation)
     {
         if (simulation == null) return string.Empty;
+
+        if (simulation.Kind == AccessSimulationKind.Demo) simulation = simulation with { Scopes = [], Roles = [] };
+        if (simulation.Label is { Length: > MaxLabelLength } label) simulation = simulation with { Label = label[..MaxLabelLength] };
 
         var json = JsonSerializer.Serialize(simulation, Options);
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
@@ -91,7 +102,7 @@ internal static class AccessSimulationCookie
 
             // A simulation with no label is still applied -- the label is presentation only, and refusing
             // one would turn a cosmetic problem into a silent return to full access.
-            return simulation == null ? null : simulation with { Scopes = simulation.Scopes ?? [] };
+            return simulation == null ? null : simulation with { Scopes = simulation.Scopes ?? [], Roles = simulation.Roles ?? [] };
         }
         catch (Exception e) when (e is FormatException or JsonException or DecoderFallbackException)
         {

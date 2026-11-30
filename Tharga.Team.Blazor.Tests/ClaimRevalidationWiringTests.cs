@@ -78,8 +78,13 @@ public class ClaimRevalidationWiringTests
         Assert.Null(afterDescriptor.ImplementationType); // replaced with our factory -> the revalidator
     }
 
+    /// <summary>
+    /// With revalidation off the provider does not revalidate, but it is still one that issues a transported user's claims
+    /// again as a circuit receives it (Tharga/Team#595): the framework's server provider with that one addition, seeded and
+    /// read as the same instance.
+    /// </summary>
     [Fact]
-    public void Disabled_LeavesTheFrameworkServerProviderInPlace()
+    public void Disabled_UsesTheServerProviderThatStillIssuesTransportedClaims()
     {
         var services = BaseServices();
         services.AddThargaTeamBlazor(o =>
@@ -91,6 +96,25 @@ public class ClaimRevalidationWiringTests
         using var scope = services.BuildServiceProvider().CreateScope();
         var authProvider = scope.ServiceProvider.GetRequiredService<AuthenticationStateProvider>();
 
-        Assert.IsType<ServerAuthenticationStateProvider>(authProvider); // exact type — not replaced
+        Assert.IsType<TeamServerAuthenticationStateProvider>(authProvider);
+        Assert.IsNotType<RevalidatingServerAuthenticationStateProvider>(authProvider, exactMatch: false);
+        Assert.Same(authProvider, scope.ServiceProvider.GetRequiredService<IHostEnvironmentAuthenticationStateProvider>());
+    }
+
+    [Fact]
+    public void BothWays_RegisterTheHubUser()
+    {
+        foreach (var enabled in new[] { true, false })
+        {
+            var services = BaseServices();
+            services.AddThargaTeamBlazor(o =>
+            {
+                o.RegisterTeamService<StubTeamService, StubUserService>();
+                o.ClaimRevalidation.Enabled = enabled;
+            });
+
+            using var scope = services.BuildServiceProvider().CreateScope();
+            Assert.IsType<TeamHubUser>(scope.ServiceProvider.GetRequiredService<ITeamHubUser>());
+        }
     }
 }

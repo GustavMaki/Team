@@ -151,11 +151,8 @@ public class AccessSimulationTeamBindingTests
         userService.Setup(x => x.GetCurrentUserAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<bool>()))
             .ReturnsAsync(Mock.Of<IUser>(u => u.Key == UserKey));
 
-        var scopeRegistry = new Mock<IScopeRegistry>();
-        scopeRegistry.Setup(x => x.GetEffectiveScopes(It.IsAny<AccessLevel>(), It.IsAny<IEnumerable<string>>(), It.IsAny<IEnumerable<string>>()))
-            .Returns(["orders:read", "orders:write", "billing:manage"]);
-
-        return new TeamMembershipClaimsBuilder(teamService.Object, userService.Object, Options.Create(new ThargaBlazorOptions()), scopeRegistry.Object);
+        return new TeamMembershipClaimsBuilder(teamService.Object, userService.Object, Options.Create(new ThargaBlazorOptions()),
+            AccessSimulationReachesBothPathsTests.OwnerHoldsAllThree());
     }
 
     private static async Task<ClaimsPrincipal> TransformAsync(string selectedTeam, AccessSimulation simulation)

@@ -79,6 +79,11 @@ public sealed class AccessSimulationState
     public bool ShowInNavigation => _options.ShowInNavigation;
 
     /// <summary>The simulation currently in force, or null.</summary>
+    /// <remarks>
+    /// As the cookie records it: its <see cref="AccessSimulation.Scopes"/> are only those named beyond what its level and
+    /// roles grant, and a demo's are empty (Tharga/Team#596). Read for what it is called and how it was named; the
+    /// scopes actually kept are the caller's scope claims.
+    /// </remarks>
     public async Task<AccessSimulation> GetActiveAsync()
     {
         // Read at each call and never kept. A simulation is started by a full reload, so the claim cannot change under a running circuit.
@@ -291,13 +296,21 @@ public sealed class AccessSimulationState
     /// the team it was started in and no other (Tharga/Team#276). With no team selected there is nothing to
     /// simulate, and nothing is written.
     /// </para>
+    /// <para>
+    /// <b>The cookie records the target, not its scopes</b> (Tharga/Team#596): the level, the role names and only the
+    /// scopes named beyond what those grant. A resolved set grew with how far a role expands and travelled in every
+    /// transport token. Claims issuance resolves it again through the same composition.
+    /// </para>
     /// </remarks>
     public async Task StartAsync(AccessSimulation simulation)
     {
         var teamKey = await SelectedTeamKeyAsync();
         if (simulation == null || string.IsNullOrEmpty(teamKey)) return;
 
-        await WriteAndReloadAsync(AccessSimulationCookie.Write(simulation with { TeamKey = teamKey }));
+        var compact = await new AccessSimulationResolver(new TeamGrantResolver(_teamService, _scopeRegistry, _tenantRoleService))
+            .CompactAsync(simulation with { TeamKey = teamKey }, teamKey);
+
+        await WriteAndReloadAsync(AccessSimulationCookie.Write(compact));
     }
 
     /// <summary>
@@ -305,8 +318,8 @@ public sealed class AccessSimulationState
     /// access, so a demonstration shows the product rather than the administrative surface.
     /// </summary>
     /// <remarks>
-    /// Reads the caller's own scopes rather than taking a target, because the target *is* their own
-    /// access — see <see cref="AccessSimulationTargets.FromDemo"/>. Ending it is the ordinary
+    /// Takes no target, because the target *is* the caller's own team access — see
+    /// <see cref="AccessSimulationTargets.FromDemo"/>. Ending it is the ordinary
     /// <see cref="StopAsync"/>, which restores the system scopes by re-issuing claims through the normal
     /// request path.
     /// </remarks>
@@ -348,8 +361,7 @@ public sealed class AccessSimulationState
                 $"'{SimulationScopes.Simulate}' authorizes viewing as another user, which is a different " +
                 "capability and deliberately reaches team administrators.");
 
-        var scopes = await GetOwnScopesAsync();
-        await StartAsync(AccessSimulationTargets.FromDemo(scopes));
+        await StartAsync(AccessSimulationTargets.FromDemo());
     }
 
     /// <summary>
@@ -406,8 +418,9 @@ public sealed class AccessSimulationState
         var state = await _authenticationStateProvider.GetAuthenticationStateAsync();
         var user = await _userService.GetCurrentUserAsync(state.User);
 
+        // The real grant, so the roles a simulation removed count again: consent is resolved from them.
         return await new TeamGrantResolver(_teamService, _scopeRegistry, _tenantRoleService)
-            .ResolveAsync(state.User, user?.Key, teamKey, _consentAccessLevel);
+            .ResolveAsync(AccessSimulationFilter.RestoreRemovedRoles(state.User), user?.Key, teamKey, _consentAccessLevel);
     }
 
     /// <summary>

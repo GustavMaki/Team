@@ -29,6 +29,8 @@ internal static class AccessSimulationComposer
     public const string EmptyLabel = "no scopes";
 
     private const string LabelSeparator = " + ";
+    private const string OneExtraScopeLabel = "1 scope";
+    private const string ExtraScopesLabelFormat = "{0} scopes";
 
     /// <summary>
     /// The scopes the chosen level and roles grant — what the dialog shows as checked and not untickable.
@@ -60,17 +62,29 @@ internal static class AccessSimulationComposer
         return new AccessSimulation
         {
             Kind = fromMember ? AccessSimulationKind.User : AccessSimulationKind.Composed,
-            Label = fromMember ? selection.MemberName : ComposedLabel(selection.AccessLevel, roles, extra),
+            Label = fromMember ? selection.MemberName : ComposedLabel(selection.AccessLevel, roles, extra.Length),
             Scopes = [.. inherited.Concat(extra)],
+            Roles = [.. roles],
             AccessLevel = selection.AccessLevel,
             DropSystemScopes = true,
             DropAppRoles = true
         };
     }
 
-    private static string ComposedLabel(AccessLevel? accessLevel, IEnumerable<string> roles, IEnumerable<string> extraScopes)
+    /// <remarks>
+    /// Names the level and the roles and <b>counts</b> the extra scopes rather than listing them, so the label, which
+    /// travels in the cookie, does not grow with how many were ticked (Tharga/Team#596).
+    /// </remarks>
+    private static string ComposedLabel(AccessLevel? accessLevel, IEnumerable<string> roles, int extraScopeCount)
     {
-        var parts = new[] { accessLevel?.ToString() }.Concat(roles).Concat(extraScopes).Where(p => !string.IsNullOrEmpty(p)).ToArray();
+        var extras = extraScopeCount switch
+        {
+            0 => null,
+            1 => OneExtraScopeLabel,
+            _ => string.Format(ExtraScopesLabelFormat, extraScopeCount)
+        };
+
+        var parts = new[] { accessLevel?.ToString() }.Concat(roles).Append(extras).Where(p => !string.IsNullOrEmpty(p)).ToArray();
         return parts.Length == 0 ? EmptyLabel : string.Join(LabelSeparator, parts);
     }
 }
