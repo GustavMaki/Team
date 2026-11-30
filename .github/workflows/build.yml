@@ -37,7 +37,10 @@ env:
   # implementer must add them); OutboundMail, InboundMail and MailFetchResult gained positional parameters
   # (recompile); support mail from a verified sender in one team now opens in that team, and its files are
   # stored; with AddThargaUserMail, invitations are sent as mail to users from its address.
-  MAJOR_MINOR: '4.13'
+  #
+  # 4.14: AccessSimulationState.GetActiveAsync().Scopes lists only the scopes named beyond the level and roles; with
+  # claim revalidation off, the registered AuthenticationStateProvider is TeamServerAuthenticationStateProvider.
+  MAJOR_MINOR: '4.14'
 
 permissions:
   contents: write
