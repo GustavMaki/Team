@@ -68,10 +68,37 @@ internal sealed class UserSessionService(
         var user = await userService.GetCurrentUserAsync(principal, recordActivity: false);
         if (string.IsNullOrEmpty(user?.Key)) return 0;
 
-        var ended = await store.EndOthersAsync(user.Key, sessionId, Now);
+        var ended = await EndOthersAuditedAsync(principal, user.Key, sessionId);
         if (ended > 0) Announce(user.Key, SessionEndReason.Ended);
 
         return ended;
+    }
+
+    /// <summary>
+    /// Ends the user's other sessions and audits one entry for each, as every other end is (Tharga/Team#569). A store that cannot say which sessions it ended
+    /// ends them all the old way, and the audit records how many in one entry.
+    /// </summary>
+    private async Task<int> EndOthersAuditedAsync(ClaimsPrincipal principal, string userKey, string sessionId)
+    {
+        UserSession[] ended;
+        try
+        {
+            ended = await store.EndOthersReturningAsync(userKey, sessionId, Now) ?? [];
+        }
+        catch (NotSupportedException)
+        {
+            var count = await store.EndOthersAsync(userKey, sessionId, Now);
+            if (count > 0) Audit(() => AuthAuditEntries.OtherSessionsEnded(principal, count, Resolver));
+
+            return count;
+        }
+
+        foreach (var session in ended)
+        {
+            Audit(() => AuthAuditEntries.OtherSessionEnded(principal, session, Resolver));
+        }
+
+        return ended.Length;
     }
 
     /// <summary>

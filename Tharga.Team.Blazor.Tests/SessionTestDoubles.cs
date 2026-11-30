@@ -447,6 +447,18 @@ internal sealed class InMemorySessionStore : IUserSessionStore
         }
     }
 
+    public Task<UserSession[]> EndOthersReturningAsync(string userKey, string exceptSessionId, DateTime at, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            Enter();
+            var others = _sessions.Values.Where(x => x.UserKey == userKey && x.SessionId != exceptSessionId && x.EndedAt == null)
+                .Select(x => x with { EndedAt = at, EndReason = SessionEndReason.Ended }).ToArray();
+            foreach (var other in others) _sessions[other.SessionId] = other;
+            return Task.FromResult(others);
+        }
+    }
+
     public Task<SessionTeamEntry> EnterTeamExclusiveAsync(string sessionId, string teamKey, DateTime at, CancellationToken cancellationToken = default)
     {
         lock (_gate)

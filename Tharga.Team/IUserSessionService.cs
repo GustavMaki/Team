@@ -18,6 +18,9 @@ public interface IUserSessionService
     /// <summary>Ends the current caller's session as <see cref="SessionEndReason.SignedOut"/>; true when this call ended it, which is when it is audited.</summary>
     Task<bool> EndCurrentAsync();
 
-    /// <summary>Ends every other un-ended session of the current caller, in any team, as <see cref="SessionEndReason.Ended"/>; returns how many.</summary>
+    /// <summary>
+    /// Ends every other un-ended session of the current caller, in any team, as <see cref="SessionEndReason.Ended"/>; returns how many. Each session it ended
+    /// is audited once, by this call (Tharga/Team#569).
+    /// </summary>
     Task<int> EndOtherSessionsAsync();
 }
