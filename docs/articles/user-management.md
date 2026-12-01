@@ -191,7 +191,8 @@ It requires `users:manage`, maps your user keys to directory ids, makes one batc
 When an `IUserIdentityDirectory` is registered (`AddThargaEntraUserDirectory` registers one), `UsersView`
 shows a **Sign-in** column to holders of `users:manage`, with one chip per way the user signs in. Only the
 rows on the visible page are read, in a single directory call, so the cost does not grow with the number
-of users. A user with no directory link shows *Not linked*. A directory failure marks the column
+of users; moving to another page, sorting or filtering reads the rows that come into view. The details panel
+(**View**) shows the same, reading that one user when the list has not. A user with no directory link shows *Not linked*. A directory failure marks the column
 *Unavailable*, with the error in the tooltip, and leaves the rest of the grid working.
 
 The directory reports identities in its own terms, a sign-in type and an issuer. Name them from your host:

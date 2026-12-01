@@ -266,7 +266,8 @@ address:
 raises `SelectedTabChanged` too, so the address stays in step.
 
 With an `IUserIdentityDirectory` registered (the Entra directory registers one), the Users tab also shows
-a **Sign-in** column: how each user signs in, as chips, read for the visible page in one directory call.
+a **Sign-in** column: how each user signs in, as chips, read for the visible page in one directory call (again when
+the grid pages, sorts or filters), and in the user's details panel.
 Name your identity providers with `o.Blazor.SignInMethods.Add(identity => ... ? new SignInMethod("e-ID") : null)`.
 Unmapped federated identities show their issuer's host name.
 
