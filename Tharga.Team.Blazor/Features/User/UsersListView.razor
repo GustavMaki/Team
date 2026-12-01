@@ -69,7 +69,7 @@ else if (_loaded)
     <RadzenDataGrid @ref="_grid" Data="@_rows" TItem="UserViewModel" AllowSorting="true" AllowPaging="true" PageSize="10"
                     ShowPagingSummary="true" PagingSummaryFormat="@_text[UsersListViewText.PagingSummary]"
                     AllowFiltering="true" FilterMode="FilterMode.Simple" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive"
-                    RowRender="@OnUserRowRender">
+                    RowRender="@OnUserRowRender" Page="@OnGridViewChanged" Sort="@OnGridViewChanged" Filter="@OnGridViewChanged" FilterCleared="@OnGridViewChanged">
         <Columns>
             <RadzenDataGridColumn Title="" Width="66px" Sortable="false" Filterable="false">
                 <Template>
@@ -118,45 +118,9 @@ else if (_loaded)
             @if (_showSignIn)
             {
                 @* Read for the visible page only, after it renders (see LoadVisibleSignInMethodsAsync), so a
-                   cell can still be loading. "Not linked" is said rather than left blank: an empty cell
-                   would read as "has no way to sign in", which is a different and alarming claim. *@
+                   cell can still be loading. *@
                 <RadzenDataGridColumn Title="@_text[UsersListViewText.ColumnSignIn]" Sortable="false" Filterable="false">
-                    <Template>
-                        @if (string.IsNullOrEmpty(context.DirectoryId))
-                        {
-                            <RadzenText TextStyle="TextStyle.Caption" title="@_text[UsersListViewText.SignInNotLinkedHint]">
-                                <em>@_text[UsersListViewText.SignInNotLinked]</em>
-                            </RadzenText>
-                        }
-                        else if (context.SignInError != null)
-                        {
-                            <RadzenBadge BadgeStyle="BadgeStyle.Warning" Variant="Variant.Flat" Text="@_text[UsersListViewText.SignInFailed]"
-                                         title="@_text.Format(UsersListViewText.SignInFailedHint, context.SignInError)" />
-                        }
-                        else if (context.SignInMethods == null)
-                        {
-                            <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" Size="ProgressBarCircularSize.ExtraSmall" />
-                        }
-                        else if (context.SignInMethods.Length == 0)
-                        {
-                            <RadzenText TextStyle="TextStyle.Caption"><em>@_text[UsersListViewText.SignInNone]</em></RadzenText>
-                        }
-                        else
-                        {
-                            <RadzenStack Orientation="Orientation.Horizontal" Wrap="FlexWrap.Wrap" Gap="0.25rem">
-                                @foreach (var method in context.SignInMethods)
-                                {
-                                    <RadzenBadge BadgeStyle="BadgeStyle.Light" Variant="Variant.Flat">
-                                        @if (!string.IsNullOrEmpty(method.IconUrl))
-                                        {
-                                            <img src="@method.IconUrl" alt="" style="height: 1em; vertical-align: middle; margin-right: 0.25em;" />
-                                        }
-                                        @method.Label
-                                    </RadzenBadge>
-                                }
-                            </RadzenStack>
-                        }
-                    </Template>
+                    <Template>@SignInMethodsOf(context)</Template>
                 </RadzenDataGridColumn>
             }
             <RadzenDataGridColumn Title="" Width="200px" Sortable="false" Filterable="false">
@@ -268,6 +232,14 @@ else if (_loaded)
                                   title="@_text[UsersListViewText.CopyDirectoryId]" Click="@(() => CopyAsync(_selectedUser.DirectoryId))" />
                 }
             </RadzenStack>
+            @if (_showSignIn)
+            {
+                @* Read for this user alone when the list has not read them yet (see LoadVisibleSignInMethodsAsync). *@
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem" class="rz-mb-2" data-details-signin="@_selectedUser.Key">
+                    <RadzenText TextStyle="TextStyle.Caption">@_text[UsersListViewText.ColumnSignIn]</RadzenText>
+                    @SignInMethodsOf(_selectedUser)
+                </RadzenStack>
+            }
             <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mb-1">@_text[UsersListViewText.TeamMemberships]</RadzenText>
             <RadzenDataGrid Data="@_selectedUser.Teams" TItem="UserTeamInfo" AllowSorting="true">
                 <Columns>
@@ -458,15 +430,20 @@ else
     }
 
     /// <summary>
-    /// Reads the sign-in methods of the rows on the page the grid is showing, in one call. Runs after every
-    /// render, so paging, sorting, filtering and a reload are all covered without hooking each event; rows
-    /// already read (or failed) are skipped, so a render with nothing new makes no call.
+    /// Reads the sign-in methods of the rows on the page the grid is showing, and of the user whose details are open, in one call. Runs after every
+    /// render of the list; rows already read (or failed) are skipped, so a render with nothing new makes no call.
     /// </summary>
+    /// <remarks>
+    /// The grid pages, sorts and filters by itself, which redraws only the grid, so those raise <see cref="OnGridViewChanged"/> to redraw the list
+    /// and bring this round (Tharga/Team#594). A read still running when the page changes is followed by one for the new page, from the render
+    /// that read ends with.
+    /// </remarks>
     private async Task LoadVisibleSignInMethodsAsync()
     {
         if (!_showSignIn || _loadingSignIn || _grid == null) return;
 
-        var pending = UserAdminGate.PendingSignInRows(_grid.PagedView);
+        IEnumerable<UserViewModel> shown = _selectedUser == null ? _grid.PagedView : [.. _grid.PagedView, _selectedUser];
+        var pending = UserAdminGate.PendingSignInRows(shown.Distinct());
         if (pending.Length == 0) return;
 
         _loadingSignIn = true;
@@ -494,6 +471,56 @@ else
     /// that exist. Asked for rather than done on load: the cost grows with the number of users. A failure stops the
     /// reading and leaves the unread users unread, so asking again continues where it stopped.
     /// </summary>
+    /// <summary>
+    /// Raised by the grid when it pages, sorts or filters. It has nothing to do itself: the callback redraws the list, as an event callback redraws
+    /// its owner, and the render reads the rows that became visible.
+    /// </summary>
+    private void OnGridViewChanged()
+    {
+    }
+
+    /// <summary>
+    /// How a user signs in, as the column and the details panel both show it. "Not linked" is said rather than left blank: an empty cell would read
+    /// as "has no way to sign in", which is a different and alarming claim.
+    /// </summary>
+    private RenderFragment SignInMethodsOf(UserViewModel user) =>
+        @<div data-signin-of="@user.Key">
+            @if (string.IsNullOrEmpty(user.DirectoryId))
+            {
+                <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0" title="@_text[UsersListViewText.SignInNotLinkedHint]">
+                    <em>@_text[UsersListViewText.SignInNotLinked]</em>
+                </RadzenText>
+            }
+            else if (user.SignInError != null)
+            {
+                <RadzenBadge BadgeStyle="BadgeStyle.Warning" Variant="Variant.Flat" Text="@_text[UsersListViewText.SignInFailed]"
+                             title="@_text.Format(UsersListViewText.SignInFailedHint, user.SignInError)" />
+            }
+            else if (user.SignInMethods == null)
+            {
+                <RadzenProgressBarCircular ShowValue="false" Mode="ProgressBarMode.Indeterminate" Size="ProgressBarCircularSize.ExtraSmall" />
+            }
+            else if (user.SignInMethods.Length == 0)
+            {
+                <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0"><em>@_text[UsersListViewText.SignInNone]</em></RadzenText>
+            }
+            else
+            {
+                <RadzenStack Orientation="Orientation.Horizontal" Wrap="FlexWrap.Wrap" Gap="0.25rem">
+                    @foreach (var method in user.SignInMethods)
+                    {
+                        <RadzenBadge BadgeStyle="BadgeStyle.Light" Variant="Variant.Flat">
+                            @if (!string.IsNullOrEmpty(method.IconUrl))
+                            {
+                                <img src="@method.IconUrl" alt="" style="height: 1em; vertical-align: middle; margin-right: 0.25em;" />
+                            }
+                            @method.Label
+                        </RadzenBadge>
+                    }
+                </RadzenStack>
+            }
+        </div>;
+
     private async Task ReadAllSignInMethodsAsync()
     {
         if (_loadingSignIn) return;
