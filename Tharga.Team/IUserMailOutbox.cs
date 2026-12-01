@@ -111,6 +111,13 @@ public interface IUserMailOutbox
 
     /// <summary>How long a mail is kept once it is done, which bounds how far back <see cref="CountSentByCategoryAsync"/> can count; null when it is kept for good.</summary>
     TimeSpan? Retention => null;
+
+    /// <summary>
+    /// Whether the outbox keeps a sensitive mail's text and files' bytes (<see cref="UserMail.SensitiveBody"/>) only until it is done: removed in the write that records it
+    /// sent, skipped or given up, never stored by <see cref="AddCompletedAsync"/>, and returned by a claim alone, never by a read or a page. The queue refuses a sensitive
+    /// mail when this is false, rather than keep its text for the retention period. The default is false, so an outbox written earlier refuses rather than keeps it.
+    /// </summary>
+    bool PurgesSensitiveBody => false;
 }
 
 /// <summary>The sender and reply address a mail went with.</summary>

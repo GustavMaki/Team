@@ -59,6 +59,29 @@ internal sealed class MongoUserSessionStore(IUserSessionCollection collection) :
     }
 
     /// <remarks>
+    /// One conditional end per session rather than one update of many, so the store can tell which sessions this call ended: a session another call ended
+    /// first fails its condition here and is not returned twice. A session started after the read is not ended, as it would not be by one update either.
+    /// </remarks>
+    public async Task<UserSession[]> EndOthersReturningAsync(string userKey, string exceptSessionId, DateTime at, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(userKey)) return [];
+
+        var others = new List<UserSessionEntity>();
+        await foreach (var other in collection.GetAsync(Filter.Eq(x => x.UserKey, userKey) & Filter.Ne(x => x.SessionId, exceptSessionId) & Live, cancellationToken: cancellationToken))
+        {
+            others.Add(other);
+        }
+
+        var ended = new List<UserSession>();
+        foreach (var other in others)
+        {
+            if (await EndAsync(other.SessionId, SessionEndReason.Ended, at, cancellationToken)) ended.Add(ToSession(other) with { EndedAt = at, EndReason = SessionEndReason.Ended });
+        }
+
+        return [.. ended];
+    }
+
+    /// <remarks>
     /// <b>Not one transaction, but it converges.</b> The caller takes the team first and only then looks for the user's other live sessions there, so of two
     /// sessions entering at once on two instances, whichever looks second sees the first. The older of the two is then ended, by itself or by the newer,
     /// and since each end is conditional on the session being live, it is ended once and reported once. Newer means started strictly later, not signed in

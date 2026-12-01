@@ -184,6 +184,76 @@ public class UserSessionStoreTests
         Assert.Equal(SessionEndReason.Idle, (await store.GetAsync("gone")).EndReason);
     }
 
+    /// <summary>Tharga/Team#569: the service audits each session it ended, so the store says which, as they were and with the end set.</summary>
+    [Fact]
+    public async Task EndingTheOthers_Returning_ReturnsEachSessionItEnded_WithItsTeam()
+    {
+        var store = NewInstance();
+        await store.StartAsync(Session("mine", signedInAt: T0.AddHours(3), team: "acme"));
+        await store.StartAsync(Session("a", signedInAt: T0, team: "acme"));
+        await store.StartAsync(Session("b", signedInAt: T0.AddHours(1), team: "globex"));
+        await store.StartAsync(Session("c", signedInAt: T0.AddHours(2)));
+
+        var ended = await store.EndOthersReturningAsync("user-1", "mine", T0.AddHours(4));
+
+        Assert.Equal(new[] { "a", "b", "c" }, ended.Select(x => x.SessionId).Order());
+        Assert.All(ended, x => Assert.Equal((SessionEndReason.Ended, T0.AddHours(4), "user-1", "subject-user-1"), (x.EndReason, x.EndedAt, x.UserKey, x.Subject)));
+        Assert.Equal(new[] { "acme", "globex", null }, ended.OrderBy(x => x.SessionId).Select(x => x.ActiveTeamKey));
+        Assert.Null((await store.GetAsync("mine")).EndedAt);
+        foreach (var id in new[] { "a", "b", "c" })
+        {
+            var read = await store.GetAsync(id);
+            Assert.Equal((SessionEndReason.Ended, T0.AddHours(4)), (read.EndReason, read.EndedAt));
+        }
+    }
+
+    [Fact]
+    public async Task EndingTheOthers_Returning_LeavesOtherUsersAndAlreadyEndedSessionsAlone_AndReturnsNeither()
+    {
+        var store = NewInstance();
+        await store.StartAsync(Session("mine"));
+        await store.StartAsync(Session("theirs", user: "user-2"));
+        await store.StartAsync(Session("gone"));
+        await store.EndAsync("gone", SessionEndReason.Idle, T0.AddMinutes(1));
+
+        var ended = await store.EndOthersReturningAsync("user-1", "mine", T0.AddHours(4));
+
+        Assert.Empty(ended);
+        Assert.Null((await store.GetAsync("theirs")).EndedAt);
+        Assert.Equal((SessionEndReason.Idle, T0.AddMinutes(1)), ((await store.GetAsync("gone")).EndReason, (await store.GetAsync("gone")).EndedAt));
+    }
+
+    [Fact]
+    public async Task EndingTheOthers_Returning_WithNoUser_EndsNothing()
+    {
+        var store = NewInstance();
+        await store.StartAsync(Session("a"));
+
+        Assert.Empty(await store.EndOthersReturningAsync(null, "mine", T0.AddHours(4)));
+        Assert.Null((await store.GetAsync("a")).EndedAt);
+    }
+
+    /// <summary>Two of the person's sessions end the others at once, on two instances: each ended session is audited once, so it is returned once.</summary>
+    [Fact]
+    public async Task TwoInstancesEndingTheOthersAtOnce_EachSessionIsReturnedOnce()
+    {
+        for (var round = 0; round < 25; round++)
+        {
+            var user = $"user-race-{round}";
+            foreach (var id in new[] { "x", "y", "a", "b", "c" }) await NewInstance().StartAsync(Session($"{id}-{round}", user: user));
+            var first = NewInstance();
+            var second = NewInstance();
+
+            var results = await Task.WhenAll(
+                Task.Run(() => first.EndOthersReturningAsync(user, $"x-{round}", T0.AddMinutes(1))),
+                Task.Run(() => second.EndOthersReturningAsync(user, $"y-{round}", T0.AddMinutes(1))));
+
+            var returned = results.SelectMany(x => x).Select(x => x.SessionId).ToArray();
+            Assert.Equal(returned.Length, returned.Distinct().Count());
+            foreach (var id in new[] { "a", "b", "c" }) Assert.Contains($"{id}-{round}", returned);
+        }
+    }
+
     // ---- activity
 
     [Fact]

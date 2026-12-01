@@ -10,6 +10,11 @@ namespace Tharga.Team.MongoDB;
 /// <see cref="EMode.FirstOrDefault"/>: it is the only mode that sends the filter as the update's own, so "due and
 /// nobody holds it" and "this claimant still holds it" are decided atomically rather than read and then written.
 /// <para>
+/// <b>A sensitive mail's text is kept apart and goes with the outcome</b> (Tharga/Team#559): in its own sub-document, which every write that makes a
+/// mail done removes unconditionally, as it removes the files' bytes, so the purge is part of the write that records the outcome and nothing is left to
+/// sweep. Only a claim reads the text back; a read or a page never does.
+/// </para>
+/// <para>
 /// <b>A batch is stored once and its mails name it.</b> When the last of them is done, the outcome is recorded on
 /// the batch and its files' bytes are removed; whoever records a mail done checks for that, and so does a read, so
 /// a writer that stopped in between is made good the next time the batch is read.
@@ -21,6 +26,8 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
     private const string AttachmentContentField = "Attachments.Content";
 
     private static readonly FilterDefinitionBuilder<UserMailEntity> Filter = Builders<UserMailEntity>.Filter;
+
+    public bool PurgesSensitiveBody => true;
 
     public async Task<UserMailQueued> AddAsync(UserMail mail, DateTime queuedAt, CancellationToken cancellationToken = default)
     {
@@ -88,6 +95,9 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
             CompletedAt = at
         };
 
+        // Done already, so a sensitive mail's text and files' bytes are never stored.
+        if (entity.SensitiveBody) entity = entity with { SensitiveContent = null, Attachments = [.. entity.Attachments.Select(x => x with { Content = null })] };
+
         await collection.AddAsync(entity);
 
         return entity.Id.ToString();
@@ -97,7 +107,7 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
     {
         if (!ObjectId.TryParse(id, out var objectId)) return false;
 
-        var update = Builders<UserMailEntity>.Update.Set(x => x.Status, status).Set(x => x.CompletedAt, at);
+        var update = Builders<UserMailEntity>.Update.Set(x => x.Status, status).Set(x => x.CompletedAt, at).Unset(x => x.SensitiveContent);
         update = reason == null ? update.Unset(x => x.Reason) : update.Set(x => x.Reason, reason);
         update = messageId == null ? update : update.Set(x => x.MessageId, messageId);
         update = route?.From == null ? update : update.Set(x => x.FromAddress, route.From);
@@ -117,7 +127,7 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
         var entity = ToEntity(mail, queuedAt) with { ClaimedBy = claimant, ClaimedUntil = queuedAt + lease, Attempts = 1 };
         await collection.AddAsync(entity);
 
-        return ToItem(entity);
+        return ToItem(entity, withSensitiveContent: true);
     }
 
     public async Task<UserMailItem> ClaimNextAsync(string claimant, DateTime now, TimeSpan lease, CancellationToken cancellationToken = default)
@@ -138,7 +148,7 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
 
         var before = result?.Before;
 
-        return before == null ? null : ToItem(before with { ClaimedBy = claimant, ClaimedUntil = until, Attempts = before.Attempts + 1 });
+        return before == null ? null : ToItem(before with { ClaimedBy = claimant, ClaimedUntil = until, Attempts = before.Attempts + 1 }, withSensitiveContent: true);
     }
 
     public Task<bool> MarkSentAsync(string id, string claimant, string messageId, string address, DateTime at, CancellationToken cancellationToken = default)
@@ -368,11 +378,14 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
     internal static ObjectId CursorId(string cursor)
         => ObjectId.TryParse(cursor, out var id) ? id : throw new ArgumentException($"'{cursor}' is not a cursor this outbox issued.", nameof(cursor));
 
-    /// <remarks>The files' bytes are left on the server: a page describes mail, it does not resend it. A log leaves the bodies too, which it never shows.</remarks>
+    /// <remarks>
+    /// The files' bytes are left on the server: a page describes mail, it does not resend it. A log leaves the bodies too, which it never shows, and no page
+    /// reads a sensitive mail's text.
+    /// </remarks>
     private async Task<UserMailItemPage> PageAsync(FilterDefinition<UserMailEntity> filter, SortDefinition<UserMailEntity> sort, int pageSize, CancellationToken cancellationToken, bool withoutBodies = false)
     {
         var size = Math.Clamp(pageSize, 1, 500);
-        var projection = Builders<UserMailEntity>.Projection.Exclude(AttachmentContentField);
+        var projection = Builders<UserMailEntity>.Projection.Exclude(AttachmentContentField).Exclude(nameof(UserMailEntity.SensitiveContent));
         if (withoutBodies) projection = projection.Exclude(nameof(UserMailEntity.Body)).Exclude(nameof(UserMailEntity.BodyHtml));
 
         var found = await collection.GetManyAsync(filter, new Options<UserMailEntity>
@@ -387,7 +400,7 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
 
         return new UserMailItemPage
         {
-            Items = [.. page.Select(ToItem)],
+            Items = [.. page.Select(x => ToItem(x))],
             NextCursor = items.Length > size ? page[^1].Id.ToString() : null
         };
     }
@@ -432,7 +445,7 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
     internal static bool IsDone(UserMailBatchDelivery delivery, int recipientCount)
         => delivery.Outcomes.Queued == 0 && delivery.Outcomes.Sent + delivery.Outcomes.Skipped + delivery.Outcomes.Failed + delivery.Outcomes.Bounced >= recipientCount;
 
-    /// <remarks>The files' content goes with the outcome: the record of what was sent is kept, the bytes are not.</remarks>
+    /// <remarks>The files' content goes with the outcome, and so does a sensitive mail's text: the record of what was sent is kept, the bytes and the secret are not.</remarks>
     private async Task<bool> CompleteAsync(string id, string claimant, UserMailStatus status, string reason, string messageId, string address, DateTime at, UserMailRoute route = null)
     {
         if (!ObjectId.TryParse(id, out var objectId)) return false;
@@ -442,7 +455,8 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
             .Set(x => x.CompletedAt, at)
             .Unset(x => x.ClaimedBy)
             .Unset(x => x.ClaimedUntil)
-            .Unset(AttachmentContentPath);
+            .Unset(AttachmentContentPath)
+            .Unset(x => x.SensitiveContent);
 
         update = reason == null ? update : update.Set(x => x.Reason, reason);
         update = messageId == null ? update : update.Set(x => x.MessageId, messageId);
@@ -563,8 +577,10 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
         Category = mail.Category,
         Subject = mail.Subject,
         Kind = mail.Kind,
-        BodyHtml = mail.BodyHtml,
-        Body = mail.Body,
+        BodyHtml = mail.SensitiveBody ? null : mail.BodyHtml,
+        Body = mail.SensitiveBody ? null : mail.Body,
+        SensitiveBody = mail.SensitiveBody,
+        SensitiveContent = mail.SensitiveBody ? new UserMailSensitiveContentEntity { BodyHtml = mail.BodyHtml, Body = mail.Body } : null,
         Attachments = [.. (mail.Attachments ?? []).Select(ToAttachmentEntity)],
         ReplyTo = mail.ReplyTo,
         DeduplicationKey = mail.DeduplicationKey,
@@ -580,7 +596,10 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
         NextAttemptAt = queuedAt
     };
 
-    internal static UserMailItem ToItem(UserMailEntity entity) => new()
+    /// <summary>The stored mail as the outbox hands it out.</summary>
+    /// <param name="entity">The stored mail.</param>
+    /// <param name="withSensitiveContent">True only for a claim, the one read that sends the mail: a sensitive mail's text and files' bytes are left out of any other.</param>
+    internal static UserMailItem ToItem(UserMailEntity entity, bool withSensitiveContent = false) => new()
     {
         Id = entity.Id.ToString(),
         Mail = new UserMail
@@ -590,9 +609,10 @@ internal sealed class MongoUserMailOutbox(IUserMailCollection collection, IUserM
             RecipientName = entity.RecipientUserKey == null ? entity.RecipientName : null,
             Category = entity.Category,
             Subject = entity.Subject,
-            BodyHtml = entity.BodyHtml,
-            Body = entity.Body,
-            Attachments = [.. (entity.Attachments ?? []).Select(ToAttachment)],
+            BodyHtml = entity.SensitiveBody ? (withSensitiveContent ? entity.SensitiveContent?.BodyHtml : null) : entity.BodyHtml,
+            Body = entity.SensitiveBody ? (withSensitiveContent ? entity.SensitiveContent?.Body : null) : entity.Body,
+            SensitiveBody = entity.SensitiveBody,
+            Attachments = [.. (entity.Attachments ?? []).Select(ToAttachment).Select(x => entity.SensitiveBody && !withSensitiveContent ? x with { Content = null } : x)],
             ReplyTo = entity.ReplyTo,
             DeduplicationKey = entity.DeduplicationKey,
             Kind = entity.Kind ?? (entity.BatchId != null ? UserMailKind.Message : UserMailKind.Mail),

@@ -73,6 +73,18 @@ public sealed record UserMail
     /// is given, and passes them here on the next mail of the conversation.
     /// </summary>
     public string[] References { get; init; }
+
+    /// <summary>
+    /// Whether the body carries something that must not outlive the sending, such as a one-time link (Tharga/Team#559). The text, the HTML and the files' bytes are
+    /// kept only while the mail waits to be sent, and are removed in the same write that records it sent, skipped or given up. The log and the recipient's history keep
+    /// what it was (recipient, category, subject, status, times, the files' names and sizes) and say that its text was not kept. Default false.
+    /// </summary>
+    /// <remarks>
+    /// The subject is kept, so the secret must not be in it. Nothing reads the text back while the mail waits either: only the sender that claims it does. A sensitive
+    /// mail is refused when the outbox cannot remove its text (<see cref="IUserMailOutbox.PurgesSensitiveBody"/>); the MongoDB outbox can. A sensitive mail that was
+    /// given up cannot be sent again from the log, since its text is gone: queue it again with a fresh body. One mail to many (<see cref="UserMailBatch"/>) has no such flag.
+    /// </remarks>
+    public bool SensitiveBody { get; init; }
 }
 
 /// <summary>A file sent with a <see cref="UserMail"/>.</summary>

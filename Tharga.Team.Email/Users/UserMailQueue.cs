@@ -32,6 +32,9 @@ internal sealed partial class UserMailQueue(
     private const int MaxRecordedTextLength = 200;
     private const int MaxRecordedReasonLength = 500;
 
+    /// <summary>Whether the outbox removes a sensitive mail's text once it is done, so a mail may be marked <see cref="UserMail.SensitiveBody"/>.</summary>
+    internal bool PurgesSensitiveBody => outbox.PurgesSensitiveBody;
+
     internal const string ContactRefusal = "Contact mail is queued by the contact message service, which checks the sender's scope and the addresses' opt-outs; this queue sends to users.";
 
     public async Task<UserMailQueued> QueueAsync(UserMail mail, CancellationToken cancellationToken = default)
@@ -119,7 +122,8 @@ internal sealed partial class UserMailQueue(
         FromAddress = item.FromAddress ?? item.Mail.FromAddress,
         FromName = item.Mail.FromName,
         ReplyTo = item.EffectiveReplyTo,
-        CaseId = item.Mail.CaseId
+        CaseId = item.Mail.CaseId,
+        SensitiveBody = item.Mail.SensitiveBody
     };
 
     private static UserMailDeliveryPage ToPage(UserMailItemPage page) => new()
@@ -242,6 +246,7 @@ internal sealed partial class UserMailQueue(
     {
         ArgumentNullException.ThrowIfNull(mail);
         if (mail.Kind == UserMailKind.Contact) throw new ArgumentException(ContactRefusal, nameof(mail));
+        if (mail.SensitiveBody && !outbox.PurgesSensitiveBody) throw new NotSupportedException(SensitiveRefusal(outbox));
 
         var userKey = string.IsNullOrWhiteSpace(mail.RecipientUserKey) ? null : mail.RecipientUserKey.Trim();
         var address = userKey == null ? RecipientAddress(mail.RecipientAddress) : null;
@@ -276,9 +281,18 @@ internal sealed partial class UserMailQueue(
             CaseId = Team(mail.CaseId),
             FromName = FromName(mail.FromName),
             InReplyTo = MessageId(mail.InReplyTo, nameof(mail.InReplyTo)),
-            References = ReferenceList(mail.References)
+            References = ReferenceList(mail.References),
+            SensitiveBody = mail.SensitiveBody
         };
     }
+
+    /// <summary>
+    /// Why a sensitive mail is refused: the outbox would keep its text for the retention period (Tharga/Team#559). Thrown rather than recorded, since the cause is
+    /// the host's outbox and not the mail, and would refuse every sensitive mail alike.
+    /// </summary>
+    internal static string SensitiveRefusal(IUserMailOutbox outbox)
+        => $"The mail outbox '{outbox.GetType().Name}' cannot remove a sensitive mail's text once it is done, so a mail marked {nameof(UserMail.SensitiveBody)} is refused rather than kept. "
+           + $"The MongoDB outbox can; another outbox declares it with {nameof(IUserMailOutbox)}.{nameof(IUserMailOutbox.PurgesSensitiveBody)}.";
 
     internal const int MaxFromNameLength = 100;
     internal const int MaxMessageIdLength = 255;

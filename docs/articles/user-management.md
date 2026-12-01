@@ -939,10 +939,11 @@ changed (`changed`: `name`, `email` or both) and the resulting `user.email`; the
 log.
 
 With [session limits](implementation-guide.md#session-limits) on, the session's events are audited under feature
-`auth` too: `signout` when someone signs out, `session-ended` when a limit ended a session (the reason in
-`session.reason`: `MaxAge`, `Idle`, `NewerSignIn`, `Ended`), and `session-superseded`, with the team, for an older
-session a newer sign-in of the same person ended. Each is written once, by the request that ended the session. None
-names the session id, which is a key.
+`auth` too: `signout` when someone signs out, `session-ended` when a session was ended other than by signing out (the
+reason in `session.reason`: `MaxAge`, `Idle`, `NewerSignIn`, `Ended`), and `session-superseded`, with the team, for an older
+session a newer sign-in of the same person ended. A person ending their other sessions leaves one `session-ended`
+entry, reason `Ended`, per session ended, with the team that session was in. Each is written once, by the request that
+ended the session. None names the session id, which is a key.
 
 ## Custom directory providers
 

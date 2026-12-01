@@ -33,6 +33,9 @@ public static class AuthAuditEntries
     /// <summary>The metadata key the reason a session ended is recorded under, by name (<see cref="SessionEndReason"/>).</summary>
     public const string SessionReasonKey = "session.reason";
 
+    /// <summary>The metadata key how many sessions one request ended is recorded under, when the entry stands for several (<see cref="OtherSessionsEnded"/>).</summary>
+    public const string SessionCountKey = "session.count";
+
     /// <summary>A person signing out, which ended their server-side session (Tharga/Team#471).</summary>
     /// <remarks>
     /// Audited only when sessions are on, and only by the call that ended the session, so two tabs signing out at once leave one entry. Like
@@ -81,6 +84,57 @@ public static class AuthAuditEntries
             CallerUserIdentity = (identityResolver ?? UserIdentityResolver.Default).GetSubject(principal),
             Metadata = new Dictionary<string, string>(StringComparer.Ordinal) { [SessionReasonKey] = reason.ToString() }
         };
+
+    /// <summary>One of a person's sessions, ended by the person from another of their sessions: "sign out everywhere else" (Tharga/Team#569).</summary>
+    /// <remarks>
+    /// Written by the request that asked, once for each session it ended: the caller is the person in the session they asked from, and the team is the one
+    /// the ended session was in. The reason is <see cref="SessionEndReason.Ended"/>. Like every session entry it never names a session: its id is a key.
+    /// </remarks>
+    public static AuditEntry OtherSessionEnded(ClaimsPrincipal principal, UserSession ended, UserIdentityResolver identityResolver = null)
+        => new()
+        {
+            Timestamp = DateTime.UtcNow,
+            EventType = AuditEventType.AuthSuccess,
+            Feature = Feature,
+            Action = SessionEndedAction,
+            MethodName = nameof(OtherSessionEnded),
+            Success = true,
+            CallerType = AuditCallerType.User,
+            CallerSource = AuditCallerSource.Web,
+            CallerIdentity = Identity(principal),
+            CallerUserIdentity = (identityResolver ?? UserIdentityResolver.Default).GetSubject(principal),
+            TeamKey = ended?.ActiveTeamKey,
+            Metadata = EndedElsewhere(ended?.UserKey, null)
+        };
+
+    /// <summary>
+    /// A person ending their other sessions, recorded as one entry with how many under <see cref="SessionCountKey"/>: what is written when the session store
+    /// cannot say which sessions it ended (a store without <see cref="IUserSessionStore.EndOthersReturningAsync"/>).
+    /// </summary>
+    public static AuditEntry OtherSessionsEnded(ClaimsPrincipal principal, int count, UserIdentityResolver identityResolver = null)
+        => new()
+        {
+            Timestamp = DateTime.UtcNow,
+            EventType = AuditEventType.AuthSuccess,
+            Feature = Feature,
+            Action = SessionEndedAction,
+            MethodName = nameof(OtherSessionsEnded),
+            Success = true,
+            CallerType = AuditCallerType.User,
+            CallerSource = AuditCallerSource.Web,
+            CallerIdentity = Identity(principal),
+            CallerUserIdentity = (identityResolver ?? UserIdentityResolver.Default).GetSubject(principal),
+            Metadata = EndedElsewhere(null, count)
+        };
+
+    private static Dictionary<string, string> EndedElsewhere(string userKey, int? count)
+    {
+        var metadata = new Dictionary<string, string>(StringComparer.Ordinal) { [SessionReasonKey] = nameof(SessionEndReason.Ended) };
+        if (!string.IsNullOrEmpty(userKey)) metadata["user.key"] = userKey;
+        if (count != null) metadata[SessionCountKey] = count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        return metadata;
+    }
 
     /// <summary>An older session of a person ended because a newer sign-in of theirs entered a team that allows one session at a time.</summary>
     /// <remarks>

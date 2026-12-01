@@ -128,6 +128,29 @@ public record UserMailEntity : EntityBase
     /// <summary>The <c>Message-ID</c>s of the conversation so far, oldest first, or null.</summary>
     [BsonIgnoreIfNull]
     public string[] References { get; init; }
+
+    /// <summary>Whether the mail was queued as sensitive (Tharga/Team#559): its text is kept in <see cref="SensitiveContent"/>, never in <see cref="Body"/> or <see cref="BodyHtml"/>.</summary>
+    [BsonIgnoreIfDefault]
+    public bool SensitiveBody { get; init; }
+
+    /// <summary>
+    /// A sensitive mail's text while it waits to be sent; null for any other mail, and once it is done. Kept apart from the bodies so every write that makes a mail
+    /// done can remove it unconditionally, in that same write, as it removes the files' bytes.
+    /// </summary>
+    [BsonIgnoreIfNull]
+    public UserMailSensitiveContentEntity SensitiveContent { get; init; }
+}
+
+/// <summary>The text of a sensitive mail, kept only while it waits to be sent.</summary>
+public record UserMailSensitiveContentEntity
+{
+    /// <summary>The sanitized HTML body, or null for a text-only mail.</summary>
+    [BsonIgnoreIfNull]
+    public string BodyHtml { get; init; }
+
+    /// <summary>The plain-text body.</summary>
+    [BsonIgnoreIfNull]
+    public string Body { get; init; }
 }
 
 /// <summary>A file kept with a queued mail; its content is removed once the mail is done.</summary>

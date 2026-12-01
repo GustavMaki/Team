@@ -278,9 +278,94 @@ public class UserSessionServiceTests
     public async Task EndingTheOthers_EndsTheUsersOtherSessions_ButNotTheCallers()
     {
         CallerIs(Principal(new Claim(TeamClaimTypes.SessionId, "mine")));
-        _store.EndOthersAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns(2);
+        _store.EndOthersReturningAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns([Ended("a", "acme"), Ended("b", null)]);
 
         Assert.Equal(2, await Sut().EndOtherSessionsAsync());
+    }
+
+    private static UserSession Ended(string id, string team)
+        => new() { SessionId = id, UserKey = UserKey, Subject = "subject-1", SignedInAt = Now.UtcDateTime.AddHours(-1), Origin = SessionOrigin.SignIn, ActiveTeamKey = team, EndedAt = Now.UtcDateTime, EndReason = SessionEndReason.Ended };
+
+    /// <summary>Tharga/Team#569: "sign out everywhere else" leaves one entry per session it ended, as every other end does, and never names a session.</summary>
+    [Fact]
+    public async Task EndingTheOthers_AuditsOneEntryPerSessionItEnded_WithTheTeamItWasIn()
+    {
+        CallerIs(Principal(new Claim(TeamClaimTypes.SessionId, "mine")));
+        _store.EndOthersReturningAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns([Ended("a", "acme"), Ended("b", null)]);
+
+        await Sut().EndOtherSessionsAsync();
+
+        Assert.Equal(2, _audit.Backend.Entries.Count);
+        Assert.All(_audit.Backend.Entries, entry =>
+        {
+            Assert.Equal(("auth", "session-ended", true, "subject-1"), (entry.Feature, entry.Action, entry.Success, entry.CallerUserIdentity));
+            Assert.Equal(nameof(SessionEndReason.Ended), entry.Metadata[AuthAuditEntries.SessionReasonKey]);
+            Assert.Equal(UserKey, entry.Metadata["user.key"]);
+            Assert.False(entry.Metadata.ContainsKey(AuthAuditEntries.SessionCountKey));
+            Assert.DoesNotContain(entry.Metadata.Values, value => value is "mine" or "a" or "b");
+        });
+        Assert.Equal(new[] { "acme", null }, _audit.Backend.Entries.Select(x => x.TeamKey));
+    }
+
+    [Fact]
+    public async Task EndingTheOthers_WhenNoneWereEnded_AuditsNothing()
+    {
+        CallerIs(Principal(new Claim(TeamClaimTypes.SessionId, "mine")));
+        _store.EndOthersReturningAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns([]);
+
+        Assert.Equal(0, await Sut().EndOtherSessionsAsync());
+
+        Assert.Empty(_audit.Backend.Entries);
+    }
+
+    /// <summary>A host's own store written before Tharga/Team#569 cannot say which sessions it ended: they are still ended, and one entry says how many.</summary>
+    [Fact]
+    public async Task EndingTheOthers_WithAStoreThatCannotSayWhich_EndsThemAll_AndAuditsHowMany()
+    {
+        CallerIs(Principal(new Claim(TeamClaimTypes.SessionId, "mine")));
+        _store.EndOthersReturningAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns<Task<UserSession[]>>(_ => throw new NotSupportedException());
+        _store.EndOthersAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns(3);
+
+        Assert.Equal(3, await Sut().EndOtherSessionsAsync());
+
+        var entry = Assert.Single(_audit.Backend.Entries);
+        Assert.Equal(("auth", "session-ended", "subject-1"), (entry.Feature, entry.Action, entry.CallerUserIdentity));
+        Assert.Equal(nameof(SessionEndReason.Ended), entry.Metadata[AuthAuditEntries.SessionReasonKey]);
+        Assert.Equal("3", entry.Metadata[AuthAuditEntries.SessionCountKey]);
+        Assert.Null(entry.TeamKey);
+    }
+
+    [Fact]
+    public async Task EndingTheOthers_WithAStoreThatCannotSayWhich_AndNoneEnded_AuditsNothing()
+    {
+        CallerIs(Principal(new Claim(TeamClaimTypes.SessionId, "mine")));
+        _store.EndOthersReturningAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns<Task<UserSession[]>>(_ => throw new NotSupportedException());
+        _store.EndOthersAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns(0);
+
+        Assert.Equal(0, await Sut().EndOtherSessionsAsync());
+
+        Assert.Empty(_audit.Backend.Entries);
+    }
+
+    private sealed class FailingAuditBackend : IAuditLogger
+    {
+        public void Log(AuditEntry entry) => throw new InvalidOperationException("The audit store is down.");
+
+        public Task<AuditQueryResult> QueryAsync(AuditQuery query) => Task.FromResult(new AuditQueryResult());
+    }
+
+    [Fact]
+    public async Task EndingTheOthers_WhenTheAuditFails_StillEndsThem_AndSaysHowMany()
+    {
+        var notifier = new RecordingNotifier();
+        CallerIs(Principal(new Claim(TeamClaimTypes.SessionId, "mine")));
+        _store.EndOthersReturningAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns([Ended("a", "acme"), Ended("b", null)]);
+        var failing = new CompositeAuditLogger([new FailingAuditBackend()], Microsoft.Extensions.Options.Options.Create(new AuditOptions()));
+        var sut = new UserSessionService(_store, new FakeUserService(UserKey), _accessor, new FixedTime(Now), auditLogger: failing, notifier: notifier);
+
+        Assert.Equal(2, await sut.EndOtherSessionsAsync());
+
+        Assert.Single(notifier.Heard);
     }
 
     [Fact]
@@ -290,6 +375,7 @@ public class UserSessionServiceTests
 
         Assert.Equal(0, await Sut().EndOtherSessionsAsync());
 
+        await _store.DidNotReceiveWithAnyArgs().EndOthersReturningAsync(default, default, default);
         await _store.DidNotReceiveWithAnyArgs().EndOthersAsync(default, default, default);
     }
 
@@ -472,7 +558,7 @@ public class UserSessionServiceTests
     {
         var notifier = new RecordingNotifier();
         CallerIs(WithSession("mine"));
-        _store.EndOthersAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns(3);
+        _store.EndOthersReturningAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns([Ended("a", "acme"), Ended("b", null), Ended("c", "globex")]);
 
         await Sut(notifier: notifier).EndOtherSessionsAsync();
 
@@ -485,7 +571,7 @@ public class UserSessionServiceTests
     {
         var notifier = new RecordingNotifier();
         CallerIs(WithSession("mine"));
-        _store.EndOthersAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns(0);
+        _store.EndOthersReturningAsync(UserKey, "mine", Now.UtcDateTime, Arg.Any<CancellationToken>()).Returns([]);
 
         await Sut(notifier: notifier).EndOtherSessionsAsync();
 

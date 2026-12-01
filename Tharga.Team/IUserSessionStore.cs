@@ -37,6 +37,18 @@ public interface IUserSessionStore
     Task<int> EndOthersAsync(string userKey, string exceptSessionId, DateTime at, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Ends every un-ended session of the user but <paramref name="exceptSessionId"/> as <see cref="SessionEndReason.Ended"/>, in any team, and returns the
+    /// sessions this call ended, with the end set, so each one can be audited (Tharga/Team#569).
+    /// </summary>
+    /// <remarks>
+    /// Each end is conditional on the session not being ended, as <see cref="EndAsync"/> is, so of two calls at once each session is returned by exactly one.
+    /// The default implementation throws <see cref="NotSupportedException"/>, so a store written before this keeps working: the service then ends the
+    /// sessions through <see cref="EndOthersAsync"/> and audits how many.
+    /// </remarks>
+    Task<UserSession[]> EndOthersReturningAsync(string userKey, string exceptSessionId, DateTime at, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException($"'{GetType().Name}' does not implement {nameof(EndOthersReturningAsync)}.");
+
+    /// <summary>
     /// Makes the session the only one of its user in the team, the one started last winning: the user's older un-ended sessions in the team are ended as
     /// <see cref="SessionEndReason.NewerSignIn"/>, or, when a newer one is already there, the caller's own session is ended instead.
     /// </summary>

@@ -374,7 +374,7 @@ public class UserMailStoreTests
         Assert.Contains($"\"_id\" : {{ \"$gt\" : {{ \"$oid\" : \"{after}\" }} }}", rendered);
         Assert.Equal("{ \"_id\" : 1 }", Render(options.Sort));
         Assert.Equal(3, options.Limit);
-        Assert.Equal("{ \"Attachments.Content\" : 0 }", Render(options.Projection));
+        Assert.Equal("{ \"Attachments.Content\" : 0, \"SensitiveContent\" : 0 }", Render(options.Projection));
         Assert.Equal(2, page.Items.Length);
         Assert.Equal(stored[1].Id.ToString(), page.NextCursor);
     }
@@ -408,7 +408,7 @@ public class UserMailStoreTests
         Assert.Contains("$or", rendered);
         Assert.Contains($"\"_id\" : {{ \"$lt\" : {{ \"$oid\" : \"{before}\" }} }}", rendered);
         Assert.Equal("{ \"_id\" : -1 }", Render(options.Sort));
-        Assert.Equal("{ \"Attachments.Content\" : 0 }", Render(options.Projection));
+        Assert.Equal("{ \"Attachments.Content\" : 0, \"SensitiveContent\" : 0 }", Render(options.Projection));
     }
 
     [Fact]

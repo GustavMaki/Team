@@ -8,6 +8,10 @@ namespace Tharga.Team.Email.Users;
 /// link to pass on by hand when it did not, exactly as before; a mail they were told did not go must not arrive
 /// later. A bounce reported afterwards marks it bounced like any other user mail, and it shows in the history of
 /// whoever holds the address. It goes out from the address mail to users is sent from.
+/// <para>
+/// <b>Sensitive when the outbox can make it so</b> (Tharga/Team#559): the link lets whoever reads it join the team until it is used, so the log keeps
+/// that the invitation went and not the link. An outbox that cannot remove a mail's text sends it as before, rather than refuse every invitation.
+/// </para>
 /// </remarks>
 internal sealed class UserMailInvitationSender(
     UserMailQueue queue,
@@ -32,7 +36,8 @@ internal sealed class UserMailInvitationSender(
             Subject = await text.FormatAsync(UserMailTexts.InvitationSubjectKey, UserMailTexts.InvitationSubject, invite.TeamName),
             Body = await text.FormatAsync(UserMailTexts.InvitationBodyKey, UserMailTexts.InvitationBody, name, invite.TeamName, invite.InviteLink),
             Kind = UserMailKind.Invitation,
-            TeamKey = invite.TeamKey
+            TeamKey = invite.TeamKey,
+            SensitiveBody = queue.PurgesSensitiveBody
         });
 
         if (sent.Status == UserMailStatus.Sent) return;

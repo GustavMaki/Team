@@ -139,14 +139,20 @@ internal sealed class UserMailHistoryService(
         var content = delivery == null ? null : new UserMailContent
         {
             Mail = await ToMailAsync(delivery, cancellationToken),
-            Body = stored?.Mail.Body,
-            BodyHtml = stored?.Mail.BodyHtml
+            Body = Withheld(delivery, stored) ? null : stored?.Mail.Body,
+            BodyHtml = Withheld(delivery, stored) ? null : stored?.Mail.BodyHtml
         };
 
         AuditMail(id.Trim(), sw.ElapsedMilliseconds, true, null, nameof(IUserMailHistoryService.GetMailContentAsync));
 
         return content;
     }
+
+    /// <summary>
+    /// Whether the mail's text is withheld: it was sensitive (Tharga/Team#559). Checked here as well as in the outbox, which leaves it out of every read, so
+    /// an outbox that returned it anyway still shows nothing.
+    /// </summary>
+    private static bool Withheld(UserMailDelivery delivery, UserMailItem stored) => delivery.SensitiveBody || stored?.Mail.SensitiveBody == true;
 
     private async Task<UserMailHistoryItem> ToMailAsync(UserMailDelivery delivery, CancellationToken cancellationToken)
     {
@@ -207,7 +213,8 @@ internal sealed class UserMailHistoryService(
         SentByUserKey = x.SentByUserKey,
         FromAddress = x.FromAddress,
         ReplyTo = x.ReplyTo,
-        CaseId = x.CaseId
+        CaseId = x.CaseId,
+        SensitiveBody = x.SensitiveBody
     };
 
     private void AuditLog(int count, long durationMs, bool success, string error)

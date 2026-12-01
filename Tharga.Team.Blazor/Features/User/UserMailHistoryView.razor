@@ -58,6 +58,10 @@ else
                             <RadzenText TextStyle="TextStyle.Body1" class="rz-m-0"><strong>@item.Subject</strong></RadzenText>
                             <RadzenBadge Text="@_text[UserMailHistoryViewText.For(item.Kind)]" BadgeStyle="BadgeStyle.Light" data-kind="@item.Kind" />
                             <RadzenBadge Text="@_text[UserMailHistoryViewText.For(item.Status)]" BadgeStyle="@StatusStyle(item.Status)" data-status="@item.Status" />
+                            @if (item.SensitiveBody)
+                            {
+                                <RadzenBadge Text="@_text[UserMailHistoryViewText.Sensitive]" BadgeStyle="BadgeStyle.Info" Variant="Variant.Outlined" title="@_text[UserMailHistoryViewText.SensitiveHint]" data-sensitive="@item.Id" />
+                            }
                         </RadzenStack>
                         <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem" Wrap="FlexWrap.Wrap">
                             <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0" data-category="@item.Category">@CategoryName(item.Category)</RadzenText>
