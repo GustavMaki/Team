@@ -1459,9 +1459,10 @@ builder.Services.AddScoped<ITeamEntryGuard, RequireBankId>();
 - **A team waiting for a step-up on arrival** (it was the last one chosen, or it is the only one) is shown in the selector as the selected team, with the
   badge, and the caller's other teams stay in the list. It is shown, not entered: its claims are still not issued and `ITeamStateService` reports no
   selected team. The first move to **another page** of the application sends the browser to the step-up, coming back to that page; choosing another team
-  in the selector is not a navigation, so the others stay reachable. When it is the caller's **only** team they are sent to the step-up at once, with no
-  notice and no picker; a caller who comes back still refused within two minutes stays, with the notice, so a step-up that does not take is not a loop.
-  A deny keeps the notice and shows no team selected.
+  in the selector is not a navigation, so the others stay reachable. The library's own pages that need no team do not count: the team page, the profile,
+  the page for creating a team, the library's sign-out path and the step-up page itself. When it is the caller's **only** team they are sent to the
+  step-up at once on arrival, with no notice and no picker; a caller who comes back still refused within two minutes stays, with the notice, so a step-up
+  that does not take is not a loop, and a reconnect later does not send them. A deny keeps the notice and shows no team selected.
 - **The badge and the reason can be the host's, in the viewer's language.** The badge says *Not allowed* unless the decision gives a short label of its
   own (`StepUp(url, reason, badge)`, `Deny(reason, badge)`). The guard also runs while the claims are built for a plain HTTP request, outside the
   viewer's language, so words fixed there can be in the wrong language. Give text keys as well and they are looked up through your
@@ -1501,8 +1502,8 @@ builder.AddThargaTeam(o =>
 | `TeamEntry.OnError` | `Deny` | What happens when the guard throws or returns nothing. `Deny` refuses with a neutral message (the exception stays in the log and the audit entry); `Allow` lets entry through. |
 | `TeamEntry.CacheDuration` | 30 seconds | How long an allow or a deny is remembered per user, **session** and team on this instance. A person with two browsers never shares an answer. A step-up is asked again every time (and audited once per window). |
 | `TeamEntry.ShowStepUpTeamAsSelected` | `true` | The selector shows a team waiting for a step-up on arrival as the selected team, with the badge. Display only: nothing is issued for it. `false` shows no team selected. |
-| `TeamEntry.StepUpOnNavigation` | `true` | Moving to another page while the circuit's refusal is a step-up sends the browser to the step-up. A change of query string alone does not. `false` leaves the caller with the notice's *Continue* button. |
-| `TeamEntry.StepUpWhenOnlyTeam` | `true` | A caller whose only team waits for a step-up is sent to it at once, at most once per team every two minutes in a browser. `false` keeps the notice. |
+| `TeamEntry.StepUpOnNavigation` | `true` | Moving to another page while the selected team waits for a step-up sends the browser to the step-up. A change of query string alone does not, and neither do the team page, the profile, the create-team page, the sign-out path or the step-up page. `false` leaves the caller with the notice's *Continue* button. |
+| `TeamEntry.StepUpWhenOnlyTeam` | `true` | A caller arriving whose only team waits for a step-up is sent to it at once, at most once per team every two minutes in a browser. `false` keeps the notice. |
 | `TeamEntry.StepUpWhenSelectedTeamRefused` | `true` | Someone working in a team that the guard starts answering with a step-up (the host's rule changed under them and `ITeamEntryGuardState.InvalidateAsync` was called) is sent to the step-up at once, coming back to the page they were on. `false` clears the selection and leaves the step-up to the next page. A deny clears the selection and navigates nowhere. |
 
 **Cost.** The guard is asked wherever claims are built: once per authenticated request that carries the team cookie, and once per circuit per revalidation
