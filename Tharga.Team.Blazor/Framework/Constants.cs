@@ -16,4 +16,7 @@ internal static class Constants
 
     /// <summary>The team page's "hide teams I have no access to" switch, remembered per browser.</summary>
     public const string HideNoAccessTeamsLocalStorageKey = "HideNoAccessTeams";
+
+    /// <summary>When, and for which team, the browser was last sent to step up on arrival (Tharga/Team#602), so a step-up that does not take is not a loop.</summary>
+    public const string StepUpOnArrivalLocalStorageKey = "TeamEntryStepUpOnArrival";
 }

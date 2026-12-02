@@ -38,7 +38,31 @@ public sealed record TeamEntryDecision
     public required TeamEntryOutcome Outcome { get; init; }
 
     /// <summary>Why entry is refused, in words the caller can read; shown by the team selector and recorded in the audit log. Null for an allow.</summary>
+    /// <remarks>
+    /// Words fixed when the guard runs, which is not always in the caller's circuit or language: the claims are also built for a plain HTTP request. Set
+    /// <see cref="ReasonKey"/> as well to have the reason looked up where it is shown, in the viewer's language; this text then stays what the audit log
+    /// records and what is shown when the key has no translation.
+    /// </remarks>
     public string Reason { get; init; }
+
+    /// <summary>
+    /// Optional key of a localizable text for <see cref="Reason"/>, resolved through the host's <c>IThargaTextProvider</c> where the refusal is shown, so
+    /// it reads in the viewer's language whoever ran the guard. <see cref="Reason"/> is its default. Null shows <see cref="Reason"/> as it is.
+    /// </summary>
+    public string ReasonKey { get; init; }
+
+    /// <summary>
+    /// Optional short label shown on the team selector's badge in place of the library's "Not allowed", such as "BankID required": the host knows what is
+    /// missing, and the badge can say it. Null keeps the library's label.
+    /// </summary>
+    /// <remarks>Fixed words, like <see cref="Reason"/>; set <see cref="BadgeKey"/> as well to have it looked up in the viewer's language.</remarks>
+    public string Badge { get; init; }
+
+    /// <summary>
+    /// Optional key of a localizable text for <see cref="Badge"/>, resolved through the host's <c>IThargaTextProvider</c> where it is shown.
+    /// <see cref="Badge"/> is its default, and the library's "Not allowed" when that is null too.
+    /// </summary>
+    public string BadgeKey { get; init; }
 
     /// <summary>
     /// For <see cref="TeamEntryOutcome.StepUp"/>: where to send the caller. A <c>{returnUrl}</c> in it is replaced with the page they were on,
@@ -59,8 +83,21 @@ public sealed record TeamEntryDecision
     /// <summary>Entry is refused, for <paramref name="reason"/>.</summary>
     public static TeamEntryDecision Deny(string reason) => new() { Outcome = TeamEntryOutcome.Deny, Reason = reason };
 
+    /// <summary>Entry is refused, for <paramref name="reason"/>, and the team selector's badge says <paramref name="badge"/> (see <see cref="Badge"/>).</summary>
+    public static TeamEntryDecision Deny(string reason, string badge) => new() { Outcome = TeamEntryOutcome.Deny, Reason = reason, Badge = badge };
+
     /// <summary>Entry is refused until the caller has been to <paramref name="url"/> (see <see cref="StepUpUrl"/>), and <paramref name="reason"/> says why.</summary>
     public static TeamEntryDecision StepUp(string url, string reason = null) => new() { Outcome = TeamEntryOutcome.StepUp, StepUpUrl = url, Reason = reason };
+
+    /// <summary>
+    /// Entry is refused until the caller has been to <paramref name="url"/> (see <see cref="StepUpUrl"/>), <paramref name="reason"/> says why, and the team
+    /// selector's badge says what is required, such as "BankID required" (see <see cref="Badge"/>).
+    /// </summary>
+    /// <remarks>
+    /// To have the words looked up in the viewer's language, add the keys:
+    /// <c>TeamEntryDecision.StepUp(url, "This organisation requires BankID.", "BankID required") with { ReasonKey = "entry.bankid.reason", BadgeKey = "entry.bankid.badge" }</c>.
+    /// </remarks>
+    public static TeamEntryDecision StepUp(string url, string reason, string badge) => new() { Outcome = TeamEntryOutcome.StepUp, StepUpUrl = url, Reason = reason, Badge = badge };
 }
 
 /// <summary>How <see cref="ITeamEntryGuard"/> answered.</summary>

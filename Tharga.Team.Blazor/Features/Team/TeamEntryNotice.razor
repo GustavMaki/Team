@@ -15,7 +15,7 @@
 {
     <RadzenAlert AlertStyle="AlertStyle.Warning" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false" Icon="lock"
                  Title="@(Title ?? _text[TeamEntryText.Title])" data-team-entry-notice="@_refusal.TeamKey">
-        <RadzenText TextStyle="TextStyle.Body1" data-team-entry-reason>@(_refusal.Decision.Reason ?? _text[TeamEntryText.DefaultReason])</RadzenText>
+        <RadzenText TextStyle="TextStyle.Body1" data-team-entry-reason>@(_words?.Reason ?? _refusal.Decision.Reason ?? _text[TeamEntryText.DefaultReason])</RadzenText>
         @if (_refusal.Decision.Outcome == TeamEntryOutcome.StepUp)
         {
             <RadzenButton Text="@_text[TeamEntryText.Continue]" Icon="arrow_forward" Click="@(() => TeamEntry.StepUp(_refusal))" data-team-entry-step-up />
@@ -35,19 +35,36 @@
     [Parameter] public RenderFragment ChildContent { get; set; }
 
     private TeamEntryRefusal _refusal;
+    private TeamEntryWords _words;
     private TextSet _text = TextSet.Empty;
 
     protected override async Task OnInitializedAsync()
     {
         _text = await TextProvider.ResolveAsync(TeamEntryText.All);
         _refusal = TeamEntry.Refusal;
+        await ResolveWordsAsync(_refusal);
         TeamEntry.RefusalChanged += OnRefusalChanged;
     }
 
     private void OnRefusalChanged(object sender, TeamEntryRefusal refusal)
     {
         _refusal = refusal;
-        _ = InvokeAsync(StateHasChanged);
+        _words = null;
+        _ = InvokeAsync(async () =>
+        {
+            await ResolveWordsAsync(refusal);
+            StateHasChanged();
+        });
+    }
+
+    /// <summary>
+    /// The reason in the viewer's words: looked up here, where it is shown, when the guard gave a key (Tharga/Team#602), since the guard may have run
+    /// outside the viewer's language.
+    /// </summary>
+    private async Task ResolveWordsAsync(TeamEntryRefusal refusal)
+    {
+        var words = refusal == null ? null : await TeamEntryText.ResolveAsync(TextProvider, _text, refusal.Decision);
+        if (ReferenceEquals(_refusal, refusal)) _words = words;
     }
 
     public void Dispose() => TeamEntry.RefusalChanged -= OnRefusalChanged;

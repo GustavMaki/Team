@@ -103,14 +103,15 @@
             </RadzenDropDown>
         }
 
-        @* A team the host's rule refused: the choice did not take, and the reason is one hover away. *@
+        @* A team the host's rule refused: the choice did not take, or the team waits for a step-up, and the reason is one hover away. The words are the
+           host's when its guard gave them (Tharga/Team#602), in the viewer's language. *@
         @if (_refusal != null)
         {
-            <RadzenBadge BadgeStyle="BadgeStyle.Warning" Variant="Variant.Flat" Text="@_text[TeamEntryText.Badge]"
-                         title="@(_refusal.Decision.Reason ?? _text[TeamEntryText.DefaultReason])" data-team-entry-badge />
+            <RadzenBadge BadgeStyle="BadgeStyle.Warning" Variant="Variant.Flat" Text="@(_refusalWords?.Badge ?? _text[TeamEntryText.Badge])"
+                         title="@(_refusalWords?.Reason ?? _refusal.Decision.Reason ?? _text[TeamEntryText.DefaultReason])" data-team-entry-badge />
         }
 
-        @if (AccessLevelBadge.ShouldShow(context.User, SelectedTeam != null))
+        @if (AccessLevelBadge.ShouldShow(context.User, SelectedTeam != null && !ShowsRefusedTeam))
         {
             var accessLevel = AccessLevelBadge.Resolve(context.User);
             <RadzenBadge BadgeStyle="@(Enum.Parse<BadgeStyle>(AccessLevelBadge.Style(accessLevel)))"
@@ -206,6 +207,27 @@
     private Dictionary<string, CallerTeamAccess> _accessByTeam = new();
     private ITeam _selectedTeam;
     private TeamEntryRefusal _refusal;
+    private TeamEntryWords _refusalWords;
+
+    /// <summary>
+    /// The team to show as selected while the selection waits for a step-up (Tharga/Team#602, <see cref="TeamEntryOptions.ShowStepUpTeamAsSelected"/>), or
+    /// null. Shown only: the state service holds no team and the server issues none, so nothing can be done in it until the caller has stepped up. A deny
+    /// is never shown as selected.
+    /// </summary>
+    private ITeam ShownWhileRefused(TeamEntryRefusal refusal)
+        => refusal?.Decision.Outcome == TeamEntryOutcome.StepUp && BlazorOptions.Value.TeamEntry.ShowStepUpTeamAsSelected
+            ? _teams?.FirstOrDefault(x => x.Key == refusal.TeamKey)
+            : null;
+
+    /// <summary>Whether the team on show is one the caller is refused, rather than one they are in.</summary>
+    private bool ShowsRefusedTeam => _selectedTeam != null && _refusal != null && _selectedTeam.Key == _refusal.TeamKey;
+
+    /// <summary>The badge and the reason in the viewer's words, looked up here rather than by the guard, which may have run outside their language.</summary>
+    private async Task ResolveRefusalWordsAsync(TeamEntryRefusal refusal)
+    {
+        var words = refusal == null ? null : await TeamEntryText.ResolveAsync(TextProvider, _text, refusal.Decision);
+        if (ReferenceEquals(_refusal, refusal)) _refusalWords = words;
+    }
 
     /// <summary>The host's team entry rule, when the application has the framework registered; a component rendered on its own has none.</summary>
     private ITeamEntryService TeamEntry => _teamEntry ??= Services.GetService(typeof(ITeamEntryService)) as ITeamEntryService;
@@ -275,7 +297,7 @@
         {
             try
             {
-                _selectedTeam = e.SelectedTeam;
+                _selectedTeam = e.SelectedTeam ?? ShownWhileRefused(_refusal);
                 await InvokeAsync(StateHasChanged);
             }
             catch (Exception ex)
@@ -284,14 +306,18 @@
             }
         };
 
-        // A team the host's guard refused did not become the selection, so the picker goes back to what is, and says why.
+        // A team the host's guard refused did not become the selection, so the picker goes back to what is, and says why. A team waiting for a step-up is
+        // shown as the selection instead, when nothing is held.
         _refusal = TeamEntry?.Refusal;
+        await ResolveRefusalWordsAsync(_refusal);
         if (TeamEntry != null) TeamEntry.RefusalChanged += async (_, refusal) =>
         {
             try
             {
                 _refusal = refusal;
-                if (refusal != null) _selectedTeam = TeamStateService.TryGetSelectedTeam(out var held) ? held : null;
+                _refusalWords = null;
+                if (refusal != null) _selectedTeam = TeamStateService.TryGetSelectedTeam(out var held) ? held : ShownWhileRefused(refusal);
+                await ResolveRefusalWordsAsync(refusal);
                 await InvokeAsync(StateHasChanged);
             }
             catch (Exception ex)
@@ -355,6 +381,9 @@
 
         var selectedTeam = await TeamStateService.GetSelectedTeamAsync();
         SelectedTeam ??= selectedTeam;
+
+        // The field and not the property: the property would choose the team, and choosing one that waits for a step-up sends the browser to do it.
+        _selectedTeam ??= ShownWhileRefused(_refusal);
         StateHasChanged();
     }
 

@@ -44,11 +44,13 @@ internal class TeamStateService : ITeamStateService
     private readonly ILogger<TeamStateService> _logger;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private readonly ITeamEntryService _teamEntry;
+    private readonly TimeProvider _timeProvider;
     private ITeam _selectedTeam;
 
-    public TeamStateService(ITeamService teamService, NavigationManager navigationManager, ILocalStorageService localStorageService, IJSRuntime jSRuntime, AuthenticationStateProvider authenticationStateProvider, IOptions<ThargaBlazorOptions> options, ILogger<TeamStateService> logger = null, ITeamEntryService teamEntry = null)
+    public TeamStateService(ITeamService teamService, NavigationManager navigationManager, ILocalStorageService localStorageService, IJSRuntime jSRuntime, AuthenticationStateProvider authenticationStateProvider, IOptions<ThargaBlazorOptions> options, ILogger<TeamStateService> logger = null, ITeamEntryService teamEntry = null, TimeProvider timeProvider = null)
     {
         _teamEntry = teamEntry;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _teamService = teamService;
         _navigationManager = navigationManager;
         _localStorageService = localStorageService;
@@ -190,10 +192,22 @@ internal class TeamStateService : ITeamStateService
             // The host's rule for who may work in a team (ITeamEntryGuard). The server has already refused to issue a refused team's claims, whatever the
             // cookie says; this keeps the browser honest about it: no team is selected, the reason is available to show, and no cookie is set or page reloaded
             // for a team the caller may not enter. With no guard registered this is skipped.
-            if (team != null && _teamEntry != null && !(await _teamEntry.CheckAsync(team.Key)).Allowed)
+            if (team != null && _teamEntry != null)
             {
-                _selectedTeam = null;
-                return (null, previous != null);
+                var decision = await _teamEntry.CheckAsync(team.Key);
+                if (!decision.Allowed)
+                {
+                    _selectedTeam = null;
+
+                    // The caller's only team waits for a step-up: there is nothing else to choose, so they are sent to do it now (Tharga/Team#602).
+                    if (decision.Outcome == TeamEntryOutcome.StepUp && visibleTeams.Length == 1 && _options.TeamEntry.StepUpWhenOnlyTeam
+                        && await FirstStepUpForAWhileAsync(team.Key))
+                    {
+                        _teamEntry.StepUp(new TeamEntryRefusal(team.Key, decision));
+                    }
+
+                    return (null, previous != null);
+                }
             }
 
             _selectedTeam = team;
@@ -213,6 +227,38 @@ internal class TeamStateService : ITeamStateService
         finally
         {
             _semaphore.Release();
+        }
+    }
+
+    /// <summary>How long after being sent to step up for a team on arrival a browser is not sent again, but shown the notice.</summary>
+    internal static readonly TimeSpan StepUpOnArrivalPause = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// Whether this browser has not been sent to step up for <paramref name="teamKey"/> on arrival within <see cref="StepUpOnArrivalPause"/>, and if so
+    /// records that it is being sent now.
+    /// </summary>
+    /// <remarks>
+    /// A step-up that does not take, because the host's step-up page sends the caller back before the guard sees the change, would otherwise send them
+    /// round again on every arrival. The second time they stay, and the notice says why and offers to continue. Kept in the browser, which is the one
+    /// thing that survives the trip; when it cannot be read the caller is not sent, which is the behaviour before.
+    /// </remarks>
+    private async Task<bool> FirstStepUpForAWhileAsync(string teamKey)
+    {
+        try
+        {
+            var now = _timeProvider.GetUtcNow();
+            var last = await _localStorageService.GetItemAsStringAsync(Constants.StepUpOnArrivalLocalStorageKey);
+            var parts = last?.Split('|', 2);
+            if (parts is { Length: 2 } && parts[1] == teamKey && long.TryParse(parts[0], out var ticks) && now - new DateTimeOffset(ticks, TimeSpan.Zero) < StepUpOnArrivalPause)
+                return false;
+
+            await _localStorageService.SetItemAsStringAsync(Constants.StepUpOnArrivalLocalStorageKey, $"{now.UtcTicks}|{teamKey}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Could not tell whether the browser was just sent to step up for team {TeamKey}; it stays, with the notice.", teamKey);
+            return false;
         }
     }
 

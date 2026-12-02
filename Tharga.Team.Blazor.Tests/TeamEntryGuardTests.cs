@@ -28,6 +28,9 @@ public class TeamEntryGuardTests
     private readonly Mock<ITeamEntryGuard> _guard = new();
     private readonly TeamEntryOptions _entryOptions = new();
 
+    /// <summary>The browser's local storage, which outlives a circuit, as it does across a trip to the step-up and back.</summary>
+    private readonly Dictionary<string, string> _browser = [];
+
     public TeamEntryGuardTests()
     {
         _cache = new TeamEntryCache(_time);
@@ -597,6 +600,13 @@ public class TeamEntryGuardTests
         }
 
         public override void Refresh(bool forceReload = false) => Refreshes++;
+
+        /// <summary>The caller moves to <paramref name="relative"/> inside the application, as a link or the router would.</summary>
+        public void GoTo(string relative)
+        {
+            Uri = ToAbsoluteUri(relative).ToString();
+            NotifyLocationChanged(isInterceptedLink: true);
+        }
     }
 
     private sealed class FakeAuthState(ClaimsPrincipal principal) : AuthenticationStateProvider
@@ -713,9 +723,13 @@ public class TeamEntryGuardTests
             .Callback<string, object[]>((_, args) => scripts.Add((string)args[0]))
             .Returns(ValueTask.FromResult<Microsoft.JSInterop.Infrastructure.IJSVoidResult>(null));
         var local = new Mock<Blazored.LocalStorage.ILocalStorageService>();
-        local.Setup(x => x.GetItemAsStringAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((string)null);
+        local.Setup(x => x.GetItemAsStringAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((string key, CancellationToken _) => _browser.GetValueOrDefault(key));
+        local.Setup(x => x.SetItemAsStringAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, CancellationToken>((key, value, _) => _browser[key] = value)
+            .Returns(ValueTask.CompletedTask);
         var (entry, navigation) = EntryService(principal);
-        var state = new TeamStateService(teamService.Object, navigation, local.Object, js.Object, new FakeAuthState(principal), Options.Create(new ThargaBlazorOptions()), null, entry);
+        var state = new TeamStateService(teamService.Object, navigation, local.Object, js.Object, new FakeAuthState(principal),
+            Options.Create(new ThargaBlazorOptions { TeamEntry = _entryOptions }), null, entry, _time);
 
         return (state, scripts, navigation, entry);
     }
@@ -791,6 +805,211 @@ public class TeamEntryGuardTests
         Assert.Equal(TeamKey, selected.Key);
         Assert.Contains(scripts, x => x.Contains(TeamKey));
         Assert.Equal(1, navigation.Refreshes);
+    }
+
+    // ---- a team that waits for a step-up (Tharga/Team#602)
+
+    private const string StepUpUrl = "https://id.example/step-up?return={returnUrl}";
+
+    [Fact]
+    public async Task GoingToAnotherPage_WhileTheRefusalIsAStepUp_SendsTheBrowserThere_ToComeBackToThePageAskedFor()
+    {
+        GuardSays(TeamEntryDecision.StepUp(StepUpUrl, "Sign in with BankID."));
+        var (service, navigation) = EntryService();
+        await service.CheckAsync(TeamKey);
+        Assert.Null(navigation.Navigated);
+
+        navigation.GoTo("invoices");
+
+        Assert.Equal("https://id.example/step-up?return=%2Finvoices", navigation.Navigated);
+        Assert.True(navigation.ForceLoad);
+    }
+
+    [Fact]
+    public async Task APageRewritingItsOwnQueryString_SendsNobodyAway()
+    {
+        GuardSays(TeamEntryDecision.StepUp(StepUpUrl));
+        var (service, navigation) = EntryService();
+        await service.CheckAsync(TeamKey);
+
+        navigation.GoTo("orders/7?tab=3");
+
+        Assert.Null(navigation.Navigated);
+    }
+
+    [Fact]
+    public async Task GoingToAnotherPage_AfterADeny_DoesNothing()
+    {
+        GuardSays(TeamEntryDecision.Deny("Contract ended."));
+        var (service, navigation) = EntryService();
+        await service.CheckAsync(TeamKey);
+
+        navigation.GoTo("invoices");
+
+        Assert.Null(navigation.Navigated);
+    }
+
+    [Fact]
+    public async Task GoingToAnotherPage_WithStepUpOnNavigationOff_DoesNothing_AsBefore()
+    {
+        _entryOptions.StepUpOnNavigation = false;
+        GuardSays(TeamEntryDecision.StepUp(StepUpUrl));
+        var (service, navigation) = EntryService();
+        await service.CheckAsync(TeamKey);
+
+        navigation.GoTo("invoices");
+
+        Assert.Null(navigation.Navigated);
+    }
+
+    [Fact]
+    public async Task GoingToAnotherPage_OnceAnotherTeamWasEntered_DoesNothing()
+    {
+        GuardSays(TeamEntryDecision.StepUp(StepUpUrl));
+        var (service, navigation) = EntryService();
+        await service.CheckAsync(TeamKey);
+        _guard.Setup(x => x.CheckAsync(It.IsAny<ClaimsPrincipal>(), OtherTeam, It.IsAny<CancellationToken>())).ReturnsAsync(TeamEntryDecision.Allow);
+        await service.CheckAsync(OtherTeam);
+
+        navigation.GoTo("invoices");
+
+        Assert.Null(service.Refusal);
+        Assert.Null(navigation.Navigated);
+    }
+
+    [Fact]
+    public async Task OnArrival_TheOnlyTeamWaitingForAStepUp_SendsTheBrowserThereAtOnce_AndIsStillNotEntered()
+    {
+        GuardSays(TeamEntryDecision.StepUp(StepUpUrl, "Sign in with BankID.", "BankID required"));
+        var (state, scripts, navigation, _) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"));
+
+        var selected = await state.GetSelectedTeamAsync();
+
+        Assert.Equal("https://id.example/step-up?return=%2Forders%2F7%3Ftab%3D2", navigation.Navigated);
+        Assert.True(navigation.ForceLoad);
+        Assert.Null(selected);
+        Assert.False(state.TryGetSelectedTeam(out _));
+        Assert.Empty(scripts);
+    }
+
+    [Fact]
+    public async Task OnArrival_BackFromAStepUpThatDidNotTake_TheCallerStays_WithTheNotice_RatherThanGoingRoundAgain()
+    {
+        GuardSays(TeamEntryDecision.StepUp(StepUpUrl));
+        var (first, _, sent, _) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"));
+        await first.GetSelectedTeamAsync();
+        Assert.NotNull(sent.Navigated);
+
+        _time.Advance(TimeSpan.FromSeconds(20));
+        var (again, _, stayed, entry) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"));
+        await again.GetSelectedTeamAsync();
+
+        Assert.Null(stayed.Navigated);
+        Assert.Equal(TeamEntryOutcome.StepUp, entry.Refusal.Decision.Outcome);
+
+        _time.Advance(TeamStateService.StepUpOnArrivalPause);
+        var (later, _, sentLater, _) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"));
+        await later.GetSelectedTeamAsync();
+
+        Assert.NotNull(sentLater.Navigated);
+    }
+
+    [Fact]
+    public async Task OnArrival_ACallerWithOtherTeams_IsNotSentAnywhere_AndTheRefusalIsThereToShow()
+    {
+        GuardSays(TeamEntryDecision.StepUp(StepUpUrl));
+        var (state, _, navigation, entry) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"), new FakeTeam(OtherTeam, "Globex"));
+
+        var selected = await state.GetSelectedTeamAsync();
+
+        Assert.Null(selected);
+        Assert.Null(navigation.Navigated);
+        Assert.Equal(TeamKey, entry.Refusal.TeamKey);
+    }
+
+    [Fact]
+    public async Task OnArrival_TheOnlyTeamWaitingForAStepUp_WithStepUpWhenOnlyTeamOff_KeepsTheNotice_AsBefore()
+    {
+        _entryOptions.StepUpWhenOnlyTeam = false;
+        GuardSays(TeamEntryDecision.StepUp(StepUpUrl));
+        var (state, _, navigation, entry) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"));
+
+        await state.GetSelectedTeamAsync();
+
+        Assert.Null(navigation.Navigated);
+        Assert.Equal(TeamEntryOutcome.StepUp, entry.Refusal.Decision.Outcome);
+    }
+
+    [Fact]
+    public async Task OnArrival_TheOnlyTeamDenied_KeepsTheNotice_AndSendsNobodyAnywhere()
+    {
+        GuardSays(TeamEntryDecision.Deny("Contract ended."));
+        var (state, _, navigation, _) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"));
+
+        await state.GetSelectedTeamAsync();
+
+        Assert.Null(navigation.Navigated);
+    }
+
+    // ---- the words on a decision (Tharga/Team#602)
+
+    [Fact]
+    public void TheEarlierFactories_LeaveTheNewWordsUnset_SoExistingGuardsBehaveAsBefore()
+    {
+        var stepUp = TeamEntryDecision.StepUp(StepUpUrl, "Sign in with BankID.");
+        var deny = TeamEntryDecision.Deny("Contract ended.");
+
+        Assert.All([stepUp, deny], x => Assert.Equal((null, null, null), (x.Badge, x.BadgeKey, x.ReasonKey)));
+        Assert.Equal((TeamEntryOutcome.StepUp, StepUpUrl, "Sign in with BankID."), (stepUp.Outcome, stepUp.StepUpUrl, stepUp.Reason));
+    }
+
+    [Fact]
+    public void ABadge_IsCarriedBesideTheReason_OnAStepUpAndADeny()
+    {
+        var stepUp = TeamEntryDecision.StepUp(StepUpUrl, "This organisation requires BankID.", "BankID required");
+        var deny = TeamEntryDecision.Deny("Contract ended.", "Contract ended");
+
+        Assert.Equal((TeamEntryOutcome.StepUp, StepUpUrl, "This organisation requires BankID.", "BankID required"), (stepUp.Outcome, stepUp.StepUpUrl, stepUp.Reason, stepUp.Badge));
+        Assert.Equal((TeamEntryOutcome.Deny, "Contract ended.", "Contract ended"), (deny.Outcome, deny.Reason, deny.Badge));
+    }
+
+    [Fact]
+    public async Task TheWords_AreLookedUpWhereTheyAreShown_InTheViewersLanguage()
+    {
+        var decision = TeamEntryDecision.StepUp(StepUpUrl, "This organisation requires BankID.", "BankID required") with { ReasonKey = "host.bankid.reason", BadgeKey = "host.bankid.badge" };
+        var swedish = new Translating(new() { ["host.bankid.reason"] = "Organisationen kräver BankID.", ["host.bankid.badge"] = "BankID krävs" });
+
+        var words = await TeamEntryText.ResolveAsync(swedish, TextSet.Empty, decision);
+
+        Assert.Equal(("BankID krävs", "Organisationen kräver BankID."), (words.Badge, words.Reason));
+    }
+
+    [Fact]
+    public async Task AKeyWithNoTranslation_ShowsTheDecisionsOwnWords()
+    {
+        var decision = TeamEntryDecision.StepUp(StepUpUrl, "This organisation requires BankID.", "BankID required") with { ReasonKey = "host.bankid.reason", BadgeKey = "host.bankid.badge" };
+
+        var words = await TeamEntryText.ResolveAsync(new Translating([]), TextSet.Empty, decision);
+
+        Assert.Equal(("BankID required", "This organisation requires BankID."), (words.Badge, words.Reason));
+    }
+
+    [Fact]
+    public async Task WithNoWordsOfItsOwn_TheDecisionShowsTheLibrarys_AsBefore()
+    {
+        var library = new Translating(new() { [TeamEntryText.Badge.Key] = "Inte tillåtet", [TeamEntryText.DefaultReason.Key] = "Inte nu." });
+        var text = await library.ResolveAsync(TeamEntryText.All);
+
+        var bare = await TeamEntryText.ResolveAsync(library, text, new TeamEntryDecision { Outcome = TeamEntryOutcome.Deny });
+        var reasonOnly = await TeamEntryText.ResolveAsync(library, text, TeamEntryDecision.Deny("Contract ended."));
+
+        Assert.Equal(("Inte tillåtet", "Inte nu."), (bare.Badge, bare.Reason));
+        Assert.Equal(("Inte tillåtet", "Contract ended."), (reasonOnly.Badge, reasonOnly.Reason));
+    }
+
+    private sealed class Translating(Dictionary<string, string> texts) : IThargaTextProvider
+    {
+        public Task<string> GetAsync(TextKey key) => Task.FromResult(texts.GetValueOrDefault(key.Key) ?? key.Default);
     }
 
     // ---- the circuit, when the host says an answer changed

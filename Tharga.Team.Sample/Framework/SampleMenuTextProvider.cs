@@ -18,6 +18,8 @@ public sealed class SampleMenuTextProvider : IThargaTextProvider
         [TeamMenuText.Login.Key] = "Logga in",
         [TeamMenuText.CreateTeam.Key] = "Skapa lag",
         [TeamMenuText.Loading.Key] = "Laddar…",
+        [SampleTeamEntryGuard.StepUpBadgeKey] = "Starkare inloggning krävs",
+        [SampleTeamEntryGuard.StepUpReasonKey] = "Det här laget kräver en starkare inloggning. Fortsätt för att bekräfta att det är du.",
     };
 
     public Task<string> GetAsync(TextKey key) =>
