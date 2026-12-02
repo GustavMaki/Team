@@ -1491,6 +1491,7 @@ builder.AddThargaTeam(o =>
     // o.Blazor.TeamEntry.ShowStepUpTeamAsSelected = false;          // show no team selected for a step-up, as before
     // o.Blazor.TeamEntry.StepUpOnNavigation = false;                // do not send to the step-up on moving to another page
     // o.Blazor.TeamEntry.StepUpWhenOnlyTeam = false;                // show the notice for an only team, rather than stepping up at once
+    // o.Blazor.TeamEntry.StepUpWhenSelectedTeamRefused = false;     // leave someone working in a team that now needs a step-up until their next page
 });
 ```
 
@@ -1502,6 +1503,7 @@ builder.AddThargaTeam(o =>
 | `TeamEntry.ShowStepUpTeamAsSelected` | `true` | The selector shows a team waiting for a step-up on arrival as the selected team, with the badge. Display only: nothing is issued for it. `false` shows no team selected. |
 | `TeamEntry.StepUpOnNavigation` | `true` | Moving to another page while the circuit's refusal is a step-up sends the browser to the step-up. A change of query string alone does not. `false` leaves the caller with the notice's *Continue* button. |
 | `TeamEntry.StepUpWhenOnlyTeam` | `true` | A caller whose only team waits for a step-up is sent to it at once, at most once per team every two minutes in a browser. `false` keeps the notice. |
+| `TeamEntry.StepUpWhenSelectedTeamRefused` | `true` | Someone working in a team that the guard starts answering with a step-up (the host's rule changed under them and `ITeamEntryGuardState.InvalidateAsync` was called) is sent to the step-up at once, coming back to the page they were on. `false` clears the selection and leaves the step-up to the next page. A deny clears the selection and navigates nowhere. |
 
 **Cost.** The guard is asked wherever claims are built: once per authenticated request that carries the team cookie, and once per circuit per revalidation
 interval. Within the cache window a repeat is a dictionary lookup, so the cost is the guard's own, once per user, session and team per window, except

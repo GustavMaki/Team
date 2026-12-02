@@ -53,6 +53,19 @@ public sealed class TeamEntryOptions
     /// being sent round again, so a step-up that does not take cannot become a loop.
     /// </remarks>
     public bool StepUpWhenOnlyTeam { get; set; } = true;
+
+    /// <summary>
+    /// Whether a caller working in a team that the guard starts answering with a step-up is sent to the step-up at once, coming back to the page they were
+    /// on. Default <c>true</c> (Tharga/Team#602): the host's rule changed under them, say the team now requires a stronger sign-in, and the circuit has
+    /// already lost the team's claims, so the page they are on can no longer be used. <c>false</c> clears the selection and leaves the step-up to the next
+    /// move to another page (<see cref="StepUpOnNavigation"/>) or the notice's Continue button.
+    /// </summary>
+    /// <remarks>
+    /// It acts when the circuit's claims are refreshed, which <see cref="ITeamEntryGuardState.InvalidateAsync"/> does at once on this instance (and, with a
+    /// relay of <c>ITeamEntryNotifier</c>, on others); otherwise at the next revalidation. A deny never navigates: the selection is cleared and the refusal
+    /// is there to show.
+    /// </remarks>
+    public bool StepUpWhenSelectedTeamRefused { get; set; } = true;
 }
 
 /// <summary>What happens to team entry when <see cref="ITeamEntryGuard"/> throws.</summary>

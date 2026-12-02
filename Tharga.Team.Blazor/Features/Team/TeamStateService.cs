@@ -66,12 +66,14 @@ internal class TeamStateService : ITeamStateService
         // selection change. Routed through SetSelectedTeamAsync rather than assigning the field, so the
         // last-seen stamp and persistence still happen; that is what the selector used to do by hand, and
         // the same-key guard in there stops a redundant round trip.
-        // A guard's answer changed (a step-up was done, say) and the circuit's claims were brought up to date: a selection that was refused can now be made, so it is resolved again.
+        // A guard's answer changed and the circuit's claims were brought up to date. Either way round: a selection that was refused can now be made (a step-up
+        // was done), so it is resolved again; or the team the caller is working in is refused now (the host's rule changed under them), so it is checked again.
         if (_teamEntry != null) authenticationStateProvider.AuthenticationStateChanged += async _ =>
         {
             try
             {
                 if (_selectedTeam == null) await GetSelectedTeamAsync();
+                else await RecheckSelectedTeamAsync();
             }
             catch (Exception ex)
             {
@@ -228,6 +230,43 @@ internal class TeamStateService : ITeamStateService
         {
             _semaphore.Release();
         }
+    }
+
+    /// <summary>
+    /// Asks the guard again about the team the caller is working in, after the circuit's claims changed. When the team is now refused, it stops being the
+    /// selection, and a step-up sends the browser to do it at once (<see cref="TeamEntryOptions.StepUpWhenSelectedTeamRefused"/>).
+    /// </summary>
+    /// <remarks>
+    /// Without this the server has already taken the team's claims away, but the selection still names it: every page finds a team and no access to it,
+    /// until a reload resolves the selection again (Tharga/Team#602). An allowed answer changes nothing, so a claims refresh for any other reason costs one
+    /// check and is otherwise unnoticed. A deny never navigates: the selection is cleared and the refusal is there to show.
+    /// </remarks>
+    private async Task RecheckSelectedTeamAsync()
+    {
+        var team = _selectedTeam;
+        if (team == null) return;
+
+        var decision = await _teamEntry.CheckAsync(team.Key);
+        if (decision.Allowed) return;
+
+        await _semaphore.WaitAsync();
+        try
+        {
+            if (_selectedTeam?.Key != team.Key) return;
+            _selectedTeam = null;
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
+
+        if (decision.Outcome == TeamEntryOutcome.StepUp && _options.TeamEntry.StepUpWhenSelectedTeamRefused)
+        {
+            _teamEntry.StepUp(new TeamEntryRefusal(team.Key, decision));
+            return;
+        }
+
+        SelectedTeamChangedEvent?.Invoke(this, new SelectedTeamChangedEventArgs(null));
     }
 
     /// <summary>How long after being sent to step up for a team on arrival a browser is not sent again, but shown the notice.</summary>
