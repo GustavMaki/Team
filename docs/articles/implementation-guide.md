@@ -1442,7 +1442,7 @@ public sealed class RequireBankId(ITeamPolicies policies) : ITeamEntryGuard
 
         return user.HasClaim("amr", "bankid")
             ? TeamEntryDecision.Allow
-            : TeamEntryDecision.StepUp("/step-up/bankid?return={returnUrl}", "This organisation requires BankID.");   // or TeamEntryDecision.Deny("Contract ended.")
+            : TeamEntryDecision.StepUp("/step-up/bankid?return={returnUrl}", "This organisation requires BankID.", "BankID required");   // or TeamEntryDecision.Deny("Contract ended.")
     }
 }
 
@@ -1452,10 +1452,25 @@ builder.Services.AddScoped<ITeamEntryGuard, RequireBankId>();
 - **A refused team is not issued**: no `TeamKey` claim, no team scopes. The caller has no team selected rather than a team they may not use, and a
   cookie set by hand to a refused team gets nothing. The guard is asked only of someone who is already allowed in (a member, or consented access), so it
   never decides *who* is in a team, only whether they may enter *now*. Pass the whole principal: a host decides for consented staff as it likes.
-- **The interface follows.** The team selector keeps the previous selection, shows a *Not allowed* badge with the reason, and for a step-up sends the
-  browser to the address with `{returnUrl}` replaced by the page it was on, URL-encoded, after remembering the team as the one asked for. Put
+- **The interface follows.** Choosing a refused team in the selector keeps the previous selection and shows a badge with the reason; for a step-up it
+  sends the browser to the address with `{returnUrl}` replaced by the page it was on, URL-encoded, after remembering the team as the one asked for. Put
   `<TeamEntryNotice />` in the layout (as `SuspendedTeamNotice` is) for the reason and a *Continue* button on the page itself. The return value is a path on
   your site that the library made; your step-up endpoint must still redirect to **local paths only**.
+- **A team waiting for a step-up on arrival** (it was the last one chosen, or it is the only one) is shown in the selector as the selected team, with the
+  badge, and the caller's other teams stay in the list. It is shown, not entered: its claims are still not issued and `ITeamStateService` reports no
+  selected team. The first move to **another page** of the application sends the browser to the step-up, coming back to that page; choosing another team
+  in the selector is not a navigation, so the others stay reachable. When it is the caller's **only** team they are sent to the step-up at once, with no
+  notice and no picker; a caller who comes back still refused within two minutes stays, with the notice, so a step-up that does not take is not a loop.
+  A deny keeps the notice and shows no team selected.
+- **The badge and the reason can be the host's, in the viewer's language.** The badge says *Not allowed* unless the decision gives a short label of its
+  own (`StepUp(url, reason, badge)`, `Deny(reason, badge)`). The guard also runs while the claims are built for a plain HTTP request, outside the
+  viewer's language, so words fixed there can be in the wrong language. Give text keys as well and they are looked up through your
+  `IThargaTextProvider` where they are shown; `Reason` stays what the audit log records and what is shown when a key has no translation:
+
+  ```csharp
+  TeamEntryDecision.StepUp("/step-up/bankid?return={returnUrl}", "This organisation requires BankID.", "BankID required")
+      with { ReasonKey = "entry.bankid.reason", BadgeKey = "entry.bankid.badge" };
+  ```
 - **When the answer changes**, tell the library once, on the instance where it changed: `ITeamEntryGuardState.InvalidateAsync(userKey, teamKey)`.
   Cached answers are forgotten and every open circuit of that user **on this instance** re-evaluates at once, instead of at the next interval. The change
   is announced through `ITeamEntryNotifier`; on several instances **relay `ITeamEntryNotifier`** as [Several instances](#several-instances) shows, and the
@@ -1473,6 +1488,9 @@ builder.AddThargaTeam(o =>
     o.Blazor.TeamEntry.OnError = TeamEntryErrorBehavior.Deny;        // default; Allow favours availability over restriction
     o.Blazor.TeamEntry.CacheDuration = TimeSpan.FromSeconds(30);     // default; Zero asks the guard every time
     // o.Blazor.TeamEntry.Enabled = false;                           // switch a registered guard off without removing it
+    // o.Blazor.TeamEntry.ShowStepUpTeamAsSelected = false;          // show no team selected for a step-up, as before
+    // o.Blazor.TeamEntry.StepUpOnNavigation = false;                // do not send to the step-up on moving to another page
+    // o.Blazor.TeamEntry.StepUpWhenOnlyTeam = false;                // show the notice for an only team, rather than stepping up at once
 });
 ```
 
@@ -1481,11 +1499,15 @@ builder.AddThargaTeam(o =>
 | `TeamEntry.Enabled` | `true` | Whether a registered guard is asked. `false` is a switch for a guard that misbehaves; with no guard registered nothing here runs. |
 | `TeamEntry.OnError` | `Deny` | What happens when the guard throws or returns nothing. `Deny` refuses with a neutral message (the exception stays in the log and the audit entry); `Allow` lets entry through. |
 | `TeamEntry.CacheDuration` | 30 seconds | How long an allow or a deny is remembered per user, **session** and team on this instance. A person with two browsers never shares an answer. A step-up is asked again every time (and audited once per window). |
+| `TeamEntry.ShowStepUpTeamAsSelected` | `true` | The selector shows a team waiting for a step-up on arrival as the selected team, with the badge. Display only: nothing is issued for it. `false` shows no team selected. |
+| `TeamEntry.StepUpOnNavigation` | `true` | Moving to another page while the circuit's refusal is a step-up sends the browser to the step-up. A change of query string alone does not. `false` leaves the caller with the notice's *Continue* button. |
+| `TeamEntry.StepUpWhenOnlyTeam` | `true` | A caller whose only team waits for a step-up is sent to it at once, at most once per team every two minutes in a browser. `false` keeps the notice. |
 
 **Cost.** The guard is asked wherever claims are built: once per authenticated request that carries the team cookie, and once per circuit per revalidation
 interval. Within the cache window a repeat is a dictionary lookup, so the cost is the guard's own, once per user, session and team per window, except
 for a caller the guard is sending to step up, who is asked about on each of those until they have. With no guard
-registered the only added work is a null check. The sample's `SampleTeamEntryGuard` shows each answer: rename a team to contain *Locked* or *BankID*.
+registered the only added work is a null check. The sample's `SampleTeamEntryGuard` shows each answer: rename a team to contain *Locked* or *BankID*; the
+step-up gives its badge and reason as text keys, which the sample's text provider has in Swedish.
 
 #### Session limits
 
