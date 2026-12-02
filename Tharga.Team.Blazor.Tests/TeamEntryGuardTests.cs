@@ -734,11 +734,15 @@ public class TeamEntryGuardTests
             .Returns(ValueTask.CompletedTask);
         var (entry, navigation) = EntryService(principal);
         _auth = new FakeAuthState(principal);
+        _blazorOptions.TeamEntry = _entryOptions;
         var state = new TeamStateService(teamService.Object, navigation, local.Object, js.Object, _auth,
-            Options.Create(new ThargaBlazorOptions { TeamEntry = _entryOptions }), null, entry, _time);
+            Options.Create(_blazorOptions), null, entry, _time, new Tharga.Team.Blazor.Features.Authentication.ThargaAuthOptions());
 
         return (state, scripts, navigation, entry);
     }
+
+    /// <summary>The application's options, for a test that moves one of the library's pages.</summary>
+    private readonly ThargaBlazorOptions _blazorOptions = new();
 
     private static async IAsyncEnumerable<ITeam> Async(ITeam[] teams)
     {
@@ -894,12 +898,35 @@ public class TeamEntryGuardTests
     }
 
     [Fact]
-    public async Task GoingToAnotherPage_WhileTheRefusalIsAStepUp_SendsTheBrowserThere_ToComeBackToThePageAskedFor()
+    public async Task WorkingInTheOnlyTeam_ThatStartsNeedingAStepUp_WithTheOptionOff_IsNotSentAway_ByALaterRefresh()
     {
-        GuardSays(TeamEntryDecision.StepUp(StepUpUrl, "Sign in with BankID."));
-        var (service, navigation) = EntryService();
-        await service.CheckAsync(TeamKey);
+        _entryOptions.StepUpWhenSelectedTeamRefused = false;
+        var (_, navigation, _, _) = await WorkingIn();
+        await TheRuleChangesTo(TeamEntryDecision.StepUp(StepUpUrl, "Sign in with BankID."));
+
+        _auth.Refreshed();
+        await Task.Yield();
+
         Assert.Null(navigation.Navigated);
+    }
+
+    /// <summary>The caller arrives with the team they last chose waiting for a step-up, and another team they could choose instead.</summary>
+    private async Task<(TeamStateService State, FakeNavigation Navigation, TeamEntryService Entry)> ArrivingWaitingForAStepUp(string stepUpUrl = StepUpUrl)
+    {
+        _guard.Setup(x => x.CheckAsync(It.IsAny<ClaimsPrincipal>(), TeamKey, It.IsAny<CancellationToken>())).ReturnsAsync(TeamEntryDecision.StepUp(stepUpUrl, "Sign in with BankID."));
+        _guard.Setup(x => x.CheckAsync(It.IsAny<ClaimsPrincipal>(), OtherTeam, It.IsAny<CancellationToken>())).ReturnsAsync(TeamEntryDecision.Allow);
+        var (state, _, navigation, entry) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"), new FakeTeam(OtherTeam, "Globex"));
+
+        Assert.Null(await state.GetSelectedTeamAsync());
+        Assert.Null(navigation.Navigated);
+
+        return (state, navigation, entry);
+    }
+
+    [Fact]
+    public async Task GoingToAnotherPage_WhileTheSelectionWaitsForAStepUp_SendsTheBrowserThere_ToComeBackToThePageAskedFor()
+    {
+        var (_, navigation, _) = await ArrivingWaitingForAStepUp();
 
         navigation.GoTo("invoices");
 
@@ -910,9 +937,7 @@ public class TeamEntryGuardTests
     [Fact]
     public async Task APageRewritingItsOwnQueryString_SendsNobodyAway()
     {
-        GuardSays(TeamEntryDecision.StepUp(StepUpUrl));
-        var (service, navigation) = EntryService();
-        await service.CheckAsync(TeamKey);
+        var (_, navigation, _) = await ArrivingWaitingForAStepUp();
 
         navigation.GoTo("orders/7?tab=3");
 
@@ -923,8 +948,8 @@ public class TeamEntryGuardTests
     public async Task GoingToAnotherPage_AfterADeny_DoesNothing()
     {
         GuardSays(TeamEntryDecision.Deny("Contract ended."));
-        var (service, navigation) = EntryService();
-        await service.CheckAsync(TeamKey);
+        var (state, _, navigation, _) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"), new FakeTeam(OtherTeam, "Globex"));
+        await state.GetSelectedTeamAsync();
 
         navigation.GoTo("invoices");
 
@@ -935,9 +960,7 @@ public class TeamEntryGuardTests
     public async Task GoingToAnotherPage_WithStepUpOnNavigationOff_DoesNothing_AsBefore()
     {
         _entryOptions.StepUpOnNavigation = false;
-        GuardSays(TeamEntryDecision.StepUp(StepUpUrl));
-        var (service, navigation) = EntryService();
-        await service.CheckAsync(TeamKey);
+        var (_, navigation, _) = await ArrivingWaitingForAStepUp();
 
         navigation.GoTo("invoices");
 
@@ -945,18 +968,93 @@ public class TeamEntryGuardTests
     }
 
     [Fact]
-    public async Task GoingToAnotherPage_OnceAnotherTeamWasEntered_DoesNothing()
+    public async Task GoingToAnotherPage_OnceAnotherTeamWasChosen_DoesNothing()
     {
-        GuardSays(TeamEntryDecision.StepUp(StepUpUrl));
-        var (service, navigation) = EntryService();
-        await service.CheckAsync(TeamKey);
-        _guard.Setup(x => x.CheckAsync(It.IsAny<ClaimsPrincipal>(), OtherTeam, It.IsAny<CancellationToken>())).ReturnsAsync(TeamEntryDecision.Allow);
-        await service.CheckAsync(OtherTeam);
+        var (state, navigation, entry) = await ArrivingWaitingForAStepUp();
+        await state.SetSelectedTeamAsync(new FakeTeam(OtherTeam, "Globex"), reload: false);
 
         navigation.GoTo("invoices");
 
-        Assert.Null(service.Refusal);
+        Assert.Null(entry.Refusal);
         Assert.Null(navigation.Navigated);
+    }
+
+    [Theory]
+    [InlineData("team")]
+    [InlineData("team/acme")]
+    [InlineData("profile")]
+    [InlineData("logout")]
+    public async Task GoingToOneOfTheLibrarysOwnPages_SendsNobodyAway(string page)
+    {
+        var (_, navigation, _) = await ArrivingWaitingForAStepUp();
+
+        navigation.GoTo(page);
+
+        Assert.Null(navigation.Navigated);
+    }
+
+    [Fact]
+    public async Task GoingToTheStepUpPageItself_SendsNobodyRoundAgain()
+    {
+        var (_, navigation, _) = await ArrivingWaitingForAStepUp("/step-up/bankid?returnUrl={returnUrl}");
+
+        navigation.GoTo("step-up/bankid?returnUrl=%2Forders%2F7");
+
+        Assert.Null(navigation.Navigated);
+    }
+
+    [Fact]
+    public async Task APageTheHostMoved_IsExemptWhereItIsNow_AndNotWhereItWas()
+    {
+        _blazorOptions.TeamPath = "/organisations";
+        _blazorOptions.CreateTeamPath = "/get-started";
+        var (_, navigation, _) = await ArrivingWaitingForAStepUp();
+
+        navigation.GoTo("organisations");
+        navigation.GoTo("get-started");
+        Assert.Null(navigation.Navigated);
+
+        navigation.GoTo("team");
+        Assert.Equal("https://id.example/step-up?return=%2Fteam", navigation.Navigated);
+    }
+
+    [Fact]
+    public async Task BackFromOneOfTheLibrarysOwnPages_ToThePageArrivedOn_SendsTheBrowserToTheStepUp()
+    {
+        var (_, navigation, _) = await ArrivingWaitingForAStepUp();
+        navigation.GoTo("team");
+        Assert.Null(navigation.Navigated);
+
+        navigation.GoTo("orders/7");
+
+        Assert.Equal("https://id.example/step-up?return=%2Forders%2F7", navigation.Navigated);
+    }
+
+    [Fact]
+    public async Task ACheckMadeForAnotherReason_NeverSendsTheBrowserAnywhere()
+    {
+        GuardSays(TeamEntryDecision.Allow);
+        _guard.Setup(x => x.CheckAsync(It.IsAny<ClaimsPrincipal>(), OtherTeam, It.IsAny<CancellationToken>())).ReturnsAsync(TeamEntryDecision.StepUp(StepUpUrl));
+        var (state, _, navigation, entry) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"), new FakeTeam(OtherTeam, "Globex"));
+        Assert.Equal(TeamKey, (await state.GetSelectedTeamAsync()).Key);
+
+        await entry.CheckAsync(OtherTeam);
+        navigation.GoTo("invoices");
+
+        Assert.Equal(OtherTeam, entry.Refusal.TeamKey);
+        Assert.Null(navigation.Navigated);
+    }
+
+    [Fact]
+    public async Task AnAllowedCheckMadeForAnotherReason_DoesNotCancelTheStepUpTheSelectionWaitsFor()
+    {
+        var (_, navigation, entry) = await ArrivingWaitingForAStepUp();
+
+        await entry.CheckAsync(OtherTeam);
+        Assert.Null(entry.Refusal);
+        navigation.GoTo("invoices");
+
+        Assert.Equal("https://id.example/step-up?return=%2Finvoices", navigation.Navigated);
     }
 
     [Fact]
@@ -994,6 +1092,26 @@ public class TeamEntryGuardTests
         await later.GetSelectedTeamAsync();
 
         Assert.NotNull(sentLater.Navigated);
+    }
+
+    [Fact]
+    public async Task AfterArrival_TheOnlyTeamWaitingForAStepUp_IsNotSentAway_WhenTheSignInStateChangesLater()
+    {
+        GuardSays(TeamEntryDecision.StepUp(StepUpUrl));
+        var (first, _, sent, _) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"));
+        await first.GetSelectedTeamAsync();
+        Assert.NotNull(sent.Navigated);
+
+        _time.Advance(TimeSpan.FromSeconds(20));
+        var (again, _, stayed, _) = StateService(TeamKey, new FakeTeam(TeamKey, "Acme"));
+        await again.GetSelectedTeamAsync();
+        Assert.Null(stayed.Navigated);
+
+        _time.Advance(TeamStateService.StepUpOnArrivalPause);
+        _auth.Refreshed();
+        await Task.Yield();
+
+        Assert.Null(stayed.Navigated);
     }
 
     [Fact]

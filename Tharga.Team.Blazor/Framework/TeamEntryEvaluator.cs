@@ -35,9 +35,6 @@ internal sealed class TeamEntryEvaluator(
     /// <summary>Whether a guard is registered and switched on, which is the only case in which anything here costs anything.</summary>
     public bool Active => guard != null && _options.Enabled;
 
-    /// <summary>The host's settings for the guard, for the parts of the circuit that act on its answer.</summary>
-    public TeamEntryOptions Options => _options;
-
     public async Task<TeamEntryDecision> EvaluateAsync(ClaimsPrincipal principal, string userKey, string teamKey, CancellationToken cancellationToken = default)
     {
         if (!Active || string.IsNullOrEmpty(teamKey)) return TeamEntryDecision.Allow;

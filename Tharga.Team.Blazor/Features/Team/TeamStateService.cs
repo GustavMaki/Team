@@ -2,9 +2,11 @@ using System.Security.Claims;
 using Blazored.LocalStorage;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
+using Tharga.Team.Blazor.Features.Authentication;
 using Tharga.Team.Blazor.Features.Simulation;
 using Tharga.Team.Blazor.Framework;
 using Tharga.Team;
@@ -32,8 +34,15 @@ namespace Tharga.Team.Blazor.Features.Team;
 /// down there. <b>Do not follow this as a pattern</b> — a new surface reaching for <see cref="ITeamService"/>
 /// almost certainly wants a gated facet instead.
 /// </para>
+/// <para>
+/// <b>Going to another page while the selection waits for a step-up sends the browser to do it</b> (Tharga/Team#602,
+/// <see cref="TeamEntryOptions.StepUpOnNavigation"/>). Navigation is the one thing every attempt to work in the team has in common, whatever the host's
+/// pages are, and it is a moment the caller chose, so nobody is sent away from a page they are reading. Only a change of path counts, and not to the
+/// library's own pages that need no team (<see cref="TeamEntryNavigation"/>). Choosing another team in the selector does not navigate, so the caller's
+/// other teams stay reachable. It follows the selection only: a check of <see cref="ITeamEntryService"/> made for any other reason sends nobody anywhere.
+/// </para>
 /// </remarks>
-internal class TeamStateService : ITeamStateService
+internal class TeamStateService : ITeamStateService, IDisposable
 {
     private readonly ITeamService _teamService;
     private readonly NavigationManager _navigationManager;
@@ -45,9 +54,18 @@ internal class TeamStateService : ITeamStateService
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private readonly ITeamEntryService _teamEntry;
     private readonly TimeProvider _timeProvider;
+    private readonly string[] _stepUpExemptPaths;
     private ITeam _selectedTeam;
 
-    public TeamStateService(ITeamService teamService, NavigationManager navigationManager, ILocalStorageService localStorageService, IJSRuntime jSRuntime, AuthenticationStateProvider authenticationStateProvider, IOptions<ThargaBlazorOptions> options, ILogger<TeamStateService> logger = null, ITeamEntryService teamEntry = null, TimeProvider timeProvider = null)
+    /// <summary>Whether the selection has been resolved in this circuit yet: only the first resolution is the caller arriving (Tharga/Team#602).</summary>
+    private bool _arrived;
+
+    /// <summary>The step-up the selection waits for, and the page the circuit was on then; going to another page does it (Tharga/Team#602).</summary>
+    private AwaitedStepUp _awaited;
+
+    private sealed record AwaitedStepUp(TeamEntryRefusal Refusal, string On);
+
+    public TeamStateService(ITeamService teamService, NavigationManager navigationManager, ILocalStorageService localStorageService, IJSRuntime jSRuntime, AuthenticationStateProvider authenticationStateProvider, IOptions<ThargaBlazorOptions> options, ILogger<TeamStateService> logger = null, ITeamEntryService teamEntry = null, TimeProvider timeProvider = null, ThargaAuthOptions authOptions = null)
     {
         _teamEntry = teamEntry;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -58,6 +76,9 @@ internal class TeamStateService : ITeamStateService
         _authenticationStateProvider = authenticationStateProvider;
         _options = options.Value;
         _logger = logger;
+        _stepUpExemptPaths = TeamEntryNavigation.ExemptPaths(_options, authOptions);
+
+        if (_teamEntry != null && _options.TeamEntry.StepUpOnNavigation) _navigationManager.LocationChanged += OnLocationChanged;
 
         _teamService.TeamsListChangedEvent += (s, e) => { TeamsListChangedEvent?.Invoke(s, e); };
 
@@ -184,6 +205,9 @@ internal class TeamStateService : ITeamStateService
                 return (_selectedTeam, false);
             }
 
+            var arriving = !_arrived;
+            _arrived = true;
+
             var team = TeamSelectionResolver.Resolve(currentTeamKey, rememberedTeamKey, visibleTeams, teams);
 
             if (team == null && !teams.Any() && _options.AutoCreateFirstTeam)
@@ -200,12 +224,14 @@ internal class TeamStateService : ITeamStateService
                 if (!decision.Allowed)
                 {
                     _selectedTeam = null;
+                    var refusal = new TeamEntryRefusal(team.Key, decision);
+                    WaitFor(refusal);
 
-                    // The caller's only team waits for a step-up: there is nothing else to choose, so they are sent to do it now (Tharga/Team#602).
-                    if (decision.Outcome == TeamEntryOutcome.StepUp && visibleTeams.Length == 1 && _options.TeamEntry.StepUpWhenOnlyTeam
+                    // Arriving, and the caller's only team waits for a step-up: there is nothing else to choose, so they are sent to do it now (Tharga/Team#602).
+                    if (arriving && decision.Outcome == TeamEntryOutcome.StepUp && visibleTeams.Length == 1 && _options.TeamEntry.StepUpWhenOnlyTeam
                         && await FirstStepUpForAWhileAsync(team.Key))
                     {
-                        _teamEntry.StepUp(new TeamEntryRefusal(team.Key, decision));
+                        _teamEntry.StepUp(refusal);
                     }
 
                     return (null, previous != null);
@@ -213,6 +239,7 @@ internal class TeamStateService : ITeamStateService
             }
 
             _selectedTeam = team;
+            WaitFor(null);
 
             // Refresh only when the cookie doesn't already name this team — otherwise the claims for it
             // have been applied on this request and a reload would be pointless. Nothing is notified on
@@ -260,14 +287,70 @@ internal class TeamStateService : ITeamStateService
             _semaphore.Release();
         }
 
+        var refusal = new TeamEntryRefusal(team.Key, decision);
         if (decision.Outcome == TeamEntryOutcome.StepUp && _options.TeamEntry.StepUpWhenSelectedTeamRefused)
         {
-            _teamEntry.StepUp(new TeamEntryRefusal(team.Key, decision));
+            _teamEntry.StepUp(refusal);
             return;
         }
 
+        WaitFor(refusal);
         SelectedTeamChangedEvent?.Invoke(this, new SelectedTeamChangedEventArgs(null));
     }
+
+    /// <summary>
+    /// Records what the selection now waits for: the step-up of <paramref name="refusal"/>, done when the caller goes to another page, or nothing for an
+    /// entered team, a deny or no team.
+    /// </summary>
+    private void WaitFor(TeamEntryRefusal refusal)
+        => _awaited = refusal?.Decision.Outcome == TeamEntryOutcome.StepUp ? new AwaitedStepUp(refusal, CurrentPath()) : null;
+
+    private void OnLocationChanged(object sender, LocationChangedEventArgs e)
+    {
+        var awaited = _awaited;
+        if (awaited == null) return;
+
+        var path = RelativePathOf(e.Location);
+        if (path != null && string.Equals(path, awaited.On, StringComparison.OrdinalIgnoreCase)) return;
+
+        // A page that needs no team: the caller is not going to work in it, so the step-up waits for the page after.
+        if (TeamEntryNavigation.IsExempt(path, [.. _stepUpExemptPaths, RelativePathOf(awaited.Refusal.Decision.StepUpUrl)]))
+        {
+            Interlocked.CompareExchange(ref _awaited, awaited with { On = path }, awaited);
+            return;
+        }
+
+        // The page asked for is already the current one, so it is what the caller comes back to.
+        _teamEntry.StepUp(awaited.Refusal);
+    }
+
+    private string CurrentPath()
+    {
+        try
+        {
+            return RelativePathOf(_navigationManager.Uri);
+        }
+        catch (InvalidOperationException)
+        {
+            // Not initialised yet (a check made before the circuit knows its address): any page then counts as another one.
+            return null;
+        }
+    }
+
+    /// <summary>The path of <paramref name="uri"/> on this site, as <see cref="TeamEntryNavigation.PathOf"/> gives it, or null when it is elsewhere.</summary>
+    private string RelativePathOf(string uri)
+    {
+        if (string.IsNullOrEmpty(uri)) return null;
+
+        var end = uri.IndexOfAny(['?', '#']);
+        var address = _navigationManager.ToAbsoluteUri(end < 0 ? uri : uri[..end]).ToString();
+        var root = _navigationManager.BaseUri;
+
+        if (address.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return TeamEntryNavigation.PathOf(address[root.Length..]);
+        return string.Equals(address + "/", root, StringComparison.OrdinalIgnoreCase) ? string.Empty : null;
+    }
+
+    public void Dispose() => _navigationManager.LocationChanged -= OnLocationChanged;
 
     /// <summary>How long after being sent to step up for a team on arrival a browser is not sent again, but shown the notice.</summary>
     internal static readonly TimeSpan StepUpOnArrivalPause = TimeSpan.FromMinutes(2);
@@ -396,6 +479,7 @@ internal class TeamStateService : ITeamStateService
         if (_selectedTeam?.Key == selectedTeam.Key) return;
 
         _selectedTeam = selectedTeam;
+        WaitFor(null);
 
         // Remembered across visits whether or not the caller is a member — an explicit choice is theirs
         // to keep. Selection carries no access on its own: a non-member gets scopes only where the team

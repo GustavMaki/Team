@@ -307,9 +307,7 @@
         };
 
         // A team the host's guard refused did not become the selection, so the picker goes back to what is, and says why. A team waiting for a step-up is
-        // shown as the selection instead, when nothing is held.
-        _refusal = TeamEntry?.Refusal;
-        await ResolveRefusalWordsAsync(_refusal);
+        // shown as the selection instead, when nothing is held. Followed before the words are looked up, so a refusal that changes meanwhile is not missed.
         if (TeamEntry != null) TeamEntry.RefusalChanged += async (_, refusal) =>
         {
             try
@@ -325,6 +323,8 @@
                 TeamComponentLog.RefusalNotShown(Logger, ex);
             }
         };
+        _refusal = TeamEntry?.Refusal;
+        await ResolveRefusalWordsAsync(_refusal);
 
         TeamStateService.TeamsListChangedEvent += async (_, _) =>
         {

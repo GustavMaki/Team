@@ -41,9 +41,11 @@
     protected override async Task OnInitializedAsync()
     {
         _text = await TextProvider.ResolveAsync(TeamEntryText.All);
+
+        // Followed before the words are looked up, so a refusal that changes meanwhile is not missed.
+        TeamEntry.RefusalChanged += OnRefusalChanged;
         _refusal = TeamEntry.Refusal;
         await ResolveWordsAsync(_refusal);
-        TeamEntry.RefusalChanged += OnRefusalChanged;
     }
 
     private void OnRefusalChanged(object sender, TeamEntryRefusal refusal)

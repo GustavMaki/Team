@@ -103,6 +103,57 @@ public class TeamEntryStepUpRenderTests : BunitContext
         Assert.Equal("Organisationen kräver BankID.", notice.Find("[data-team-entry-reason]").TextContent.Trim());
     }
 
+    [Fact]
+    public void TheNotice_FollowsARefusalThatChanges_WhileItsWordsAreLookedUp()
+    {
+        var lookup = new TaskCompletionSource();
+        RefusedWith(TeamEntryDecision.StepUp(StepUpUrl, "This organisation requires BankID.") with { ReasonKey = "host.bankid.reason" });
+        Services.AddSingleton<IThargaTextProvider>(new Waiting(lookup.Task, "host.bankid.reason"));
+        Services.AddSingleton(_entry.Object);
+        Services.AddRadzenComponents();
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var notice = Render<TeamEntryNotice>();
+        TheRefusalIsCleared();
+        lookup.SetResult();
+
+        notice.WaitForAssertion(() => Assert.Empty(notice.FindAll("[data-team-entry-notice]")));
+    }
+
+    [Fact]
+    public void TheSelector_FollowsARefusalThatChanges_WhileItsWordsAreLookedUp()
+    {
+        var lookup = new TaskCompletionSource();
+        RefusedWith(TeamEntryDecision.StepUp(StepUpUrl, "This organisation requires BankID.", "BankID required") with { BadgeKey = "host.bankid.badge" });
+
+        var selector = RenderSelector([Acme, Globex], new Waiting(lookup.Task, "host.bankid.badge"));
+        TheRefusalIsCleared();
+        lookup.SetResult();
+
+        selector.WaitForAssertion(() =>
+        {
+            Assert.Empty(selector.FindAll("[data-team-entry-badge]"));
+            Assert.Null(selector.FindComponent<RadzenDropDown<ITeam>>().Instance.Value);
+        });
+    }
+
+    /// <summary>The caller entered a team, which clears the refusal, as <see cref="ITeamEntryService"/> raises it.</summary>
+    private void TheRefusalIsCleared()
+    {
+        _entry.SetupGet(x => x.Refusal).Returns((TeamEntryRefusal)null);
+        _entry.Raise(x => x.RefusalChanged += null, _entry.Object, (TeamEntryRefusal)null);
+    }
+
+    /// <summary>A text provider whose lookup of one key waits until <paramref name="until"/> completes, as a slow content source would.</summary>
+    private sealed class Waiting(Task until, string key) : IThargaTextProvider
+    {
+        public async Task<string> GetAsync(TextKey textKey)
+        {
+            if (textKey.Key == key) await until;
+            return textKey.Default;
+        }
+    }
+
     private void RefusedWith(TeamEntryDecision decision) => _entry.SetupGet(x => x.Refusal).Returns(new TeamEntryRefusal("acme", decision));
 
     private IRenderedComponent<TeamSelector> RenderSelector(ITeam[] teams, IThargaTextProvider texts = null)
